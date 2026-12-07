@@ -1,0 +1,274 @@
+﻿{
+    "barkOak":  {
+                    "source":  "Poly Haven CC0",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "needles":  {
+                    "source":  "Poly Haven CC0",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "dirtPacked":  {
+                       "source":  "Poly Haven CC0",
+                       "ao":  "ao.jpg",
+                       "disp":  "disp.jpg",
+                       "nor":  "nor.jpg",
+                       "diff":  "diff.jpg",
+                       "rough":  "rough.jpg"
+                   },
+    "brick":  {
+                  "source":  "Poly Haven CC0",
+                  "ao":  "ao.jpg",
+                  "disp":  "disp.jpg",
+                  "nor":  "nor.jpg",
+                  "diff":  "diff.jpg",
+                  "rough":  "rough.jpg"
+              },
+    "barkTrop":  {
+                     "source":  "Poly Haven CC0",
+                     "ao":  "ao.jpg",
+                     "disp":  "disp.jpg",
+                     "nor":  "nor.jpg",
+                     "diff":  "diff.jpg",
+                     "rough":  "rough.jpg"
+                 },
+    "rock":  {
+                 "source":  "Poly Haven CC0",
+                 "ao":  "ao.jpg",
+                 "disp":  "disp.jpg",
+                 "nor":  "nor.jpg",
+                 "diff":  "diff.jpg",
+                 "rough":  "rough.jpg"
+             },
+    "metalRust":  {
+                      "source":  "Poly Haven CC0",
+                      "ao":  "ao.jpg",
+                      "disp":  "disp.jpg",
+                      "nor":  "nor.jpg",
+                      "diff":  "diff.jpg",
+                      "rough":  "rough.jpg"
+                  },
+    "sandBeach":  {
+                      "source":  "Poly Haven CC0",
+                      "ao":  "ao.jpg",
+                      "disp":  "disp.jpg",
+                      "nor":  "nor.jpg",
+                      "diff":  "diff.jpg",
+                      "rough":  "rough.jpg"
+                  },
+    "wood":  {
+                 "source":  "Poly Haven CC0",
+                 "ao":  "ao.jpg",
+                 "disp":  "disp.jpg",
+                 "nor":  "nor.jpg",
+                 "diff":  "diff.jpg",
+                 "rough":  "rough.jpg"
+             },
+    "concrete":  {
+                     "source":  "Poly Haven CC0",
+                     "ao":  "ao.jpg",
+                     "disp":  "disp.jpg",
+                     "nor":  "nor.jpg",
+                     "diff":  "diff.jpg",
+                     "rough":  "rough.jpg"
+                 },
+    "leavesAutumn":  {
+                         "source":  "Poly Haven CC0",
+                         "ao":  "ao.jpg",
+                         "disp":  "disp.jpg",
+                         "nor":  "nor.jpg",
+                         "diff":  "diff.jpg",
+                         "rough":  "rough.jpg"
+                     },
+    "grass":  {
+                  "source":  "Poly Haven CC0",
+                  "ao":  "ao.jpg",
+                  "disp":  "disp.jpg",
+                  "nor":  "nor.jpg",
+                  "diff":  "diff.jpg",
+                  "rough":  "rough.jpg"
+              },
+    "straw":  {
+                  "source":  "Poly Haven CC0",
+                  "ao":  "ao.jpg",
+                  "disp":  "disp.jpg",
+                  "nor":  "nor.jpg",
+                  "diff":  "diff.jpg",
+                  "rough":  "rough.jpg"
+              },
+    "woodOld":  {
+                    "source":  "Poly Haven CC0",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "snowFluffy":  {
+                       "source":  "Poly Haven CC0",
+                       "ao":  "ao.jpg",
+                       "disp":  "disp.jpg",
+                       "nor":  "nor.jpg",
+                       "diff":  "diff.jpg",
+                       "rough":  "rough.jpg"
+                   },
+    "sandFine":  {
+                     "source":  "Poly Haven CC0",
+                     "ao":  "ao.jpg",
+                     "disp":  "disp.jpg",
+                     "nor":  "nor.jpg",
+                     "diff":  "diff.jpg",
+                     "rough":  "rough.jpg"
+                 },
+    "sandPacked":  {
+                       "source":  "Poly Haven CC0",
+                       "ao":  "ao.jpg",
+                       "disp":  "disp.jpg",
+                       "nor":  "nor.jpg",
+                       "diff":  "diff.jpg",
+                       "rough":  "rough.jpg"
+                   },
+    "gravel":  {
+                   "source":  "Poly Haven CC0",
+                   "ao":  "ao.jpg",
+                   "disp":  "disp.jpg",
+                   "nor":  "nor.jpg",
+                   "diff":  "diff.jpg",
+                   "rough":  "rough.jpg"
+               },
+    "dirt":  {
+                 "source":  "Poly Haven CC0",
+                 "ao":  "ao.jpg",
+                 "disp":  "disp.jpg",
+                 "nor":  "nor.jpg",
+                 "diff":  "diff.jpg",
+                 "rough":  "rough.jpg"
+             },
+    "sandCoarse":  {
+                       "source":  "Poly Haven CC0",
+                       "ao":  "ao.jpg",
+                       "disp":  "disp.jpg",
+                       "nor":  "nor.jpg",
+                       "diff":  "diff.jpg",
+                       "rough":  "rough.jpg"
+                   },
+    "barkPine":  {
+                     "source":  "Poly Haven CC0",
+                     "ao":  "ao.jpg",
+                     "disp":  "disp.jpg",
+                     "nor":  "nor.jpg",
+                     "diff":  "diff.jpg",
+                     "rough":  "rough.jpg"
+                 },
+    "grassDry":  {
+                     "source":  "Poly Haven CC0",
+                     "ao":  "ao.jpg",
+                     "disp":  "disp.jpg",
+                     "nor":  "nor.jpg",
+                     "diff":  "diff.jpg",
+                     "rough":  "rough.jpg"
+                 },
+    "snowPacked":  {
+                       "source":  "Poly Haven CC0",
+                       "ao":  "ao.jpg",
+                       "disp":  "disp.jpg",
+                       "nor":  "nor.jpg",
+                       "diff":  "diff.jpg",
+                       "rough":  "rough.jpg"
+                   },
+    "forestFloor":  {
+                        "source":  "Poly Haven CC0",
+                        "ao":  "ao.jpg",
+                        "disp":  "disp.jpg",
+                        "nor":  "nor.jpg",
+                        "diff":  "diff.jpg",
+                        "rough":  "rough.jpg"
+                    },
+    "mudRed":  {
+                   "source":  "Poly Haven CC0",
+                   "ao":  "ao.jpg",
+                   "disp":  "disp.jpg",
+                   "nor":  "nor.jpg",
+                   "diff":  "diff.jpg",
+                   "rough":  "rough.jpg"
+               },
+    "barkPalm":  {
+                     "source":  "Poly Haven CC0",
+                     "ao":  "ao.jpg",
+                     "disp":  "disp.jpg",
+                     "nor":  "nor.jpg",
+                     "diff":  "diff.jpg",
+                     "rough":  "rough.jpg"
+                 },
+    "rockStrata":  {
+                       "source":  "Poly Haven CC0",
+                       "ao":  "ao.jpg",
+                       "disp":  "disp.jpg",
+                       "nor":  "nor.jpg",
+                       "diff":  "diff.jpg",
+                       "rough":  "rough.jpg"
+                   },
+    "snowWet":  {
+                    "source":  "Poly Haven CC0",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "dirtRed":  {
+                    "source":  "Poly Haven CC0",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "snowOld":  {
+                    "source":  "Poly Haven CC0",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "corrugated":  {
+                       "source":  "Poly Haven CC0",
+                       "ao":  "ao.jpg",
+                       "disp":  "disp.jpg",
+                       "nor":  "nor.jpg",
+                       "diff":  "diff.jpg",
+                       "rough":  "rough.jpg"
+                   },
+    "mud":  {
+                "source":  "Poly Haven CC0",
+                "ao":  "ao.jpg",
+                "disp":  "disp.jpg",
+                "nor":  "nor.jpg",
+                "diff":  "diff.jpg",
+                "rough":  "rough.jpg"
+            },
+    "asphalt":  {
+                    "source":  "Poly Haven CC0",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "metal":  {
+                  "source":  "Poly Haven CC0",
+                  "ao":  "ao.jpg",
+                  "disp":  "disp.jpg",
+                  "nor":  "nor.jpg",
+                  "diff":  "diff.jpg",
+                  "rough":  "rough.jpg"
+              }
+}
