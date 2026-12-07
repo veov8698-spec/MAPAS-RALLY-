@@ -7,6 +7,7 @@ import { SKY_U } from './sky';
 import type { Terrain } from './terrain';
 import type { Road } from './road';
 import type { TrackDef } from './tracks';
+import { STYLES } from './style';
 
 type V3 = THREE.Vector3;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -86,11 +87,22 @@ const rv = (rnd: () => number) => V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).norma
 
 interface Built { bark: THREE.BufferGeometry | null; leaf: THREE.BufferGeometry | null; r: number }
 
-// ═════════════ Árvore folhosa (carvalho / tropical gigante) ═════════════
-function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; nb: number; cards: number; csize: number; lod: number; buttress?: boolean; lianas?: boolean }): Built {
+export type Shape = 'round' | 'ovoid' | 'spread' | 'columnar' | 'umbrella' | 'weeping';
+const SHAPE: Record<Shape, { trunk: number; el: [number, number]; len: [number, number]; t0: [number, number]; lift: number; crownY: number; droop: number }> = {
+  round: { trunk: 0.58, el: [0.45, 1.0], len: [0.75, 1.25], t0: [0.55, 1.0], lift: 0, crownY: 0.35, droop: 0 },
+  ovoid: { trunk: 0.5, el: [0.75, 1.3], len: [0.5, 0.95], t0: [0.45, 1.0], lift: 0.1, crownY: 0.5, droop: 0 },
+  spread: { trunk: 0.42, el: [0.2, 0.7], len: [0.95, 1.65], t0: [0.45, 0.95], lift: 0, crownY: 0.2, droop: 0.1 },
+  columnar: { trunk: 0.36, el: [0.95, 1.4], len: [0.35, 0.75], t0: [0.3, 1.0], lift: 0.15, crownY: 0.7, droop: 0 },
+  umbrella: { trunk: 0.74, el: [0.22, 0.55], len: [1.0, 1.6], t0: [0.85, 1.0], lift: 0.3, crownY: 0.12, droop: 0 },
+  weeping: { trunk: 0.5, el: [0.55, 1.0], len: [0.9, 1.4], t0: [0.6, 1.0], lift: 0, crownY: 0.3, droop: 0.9 },
+};
+
+// ═════════════ Árvore folhosa (carvalho / faia / tropical gigante / acácia / árvore morta) ═════════════
+function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; nb: number; cards: number; csize: number; lod: number; buttress?: boolean; lianas?: boolean; shape?: Shape; fork?: boolean; dead?: boolean }): Built {
   const bark = new GB(), leaf = new GB(); const l0 = o.lod === 0;
-  const trunkH = o.H * 0.58, seg = l0 ? 10 : 4, sides = l0 ? 14 : 6;
-  const path: V3[] = [], radii: number[] = []; const ph = rnd() * 6.28, sway = o.H * 0.02 * (0.3 + rnd());
+  const SH = SHAPE[o.shape ?? 'round'];
+  const trunkH = o.H * SH.trunk, seg = l0 ? 10 : 4, sides = l0 ? 14 : 6;
+  const path: V3[] = [], radii: number[] = []; const ph = rnd() * 6.28, sway = o.H * (o.dead ? 0.045 : 0.02) * (0.3 + rnd());
   for (let i = 0; i <= seg; i++) {
     const t = i / seg;
     path.push(V(Math.sin(t * 2.2 + ph) * sway * t, -0.4 + t * (trunkH + 0.4), Math.cos(t * 1.7 + ph) * sway * t));
@@ -105,33 +117,41 @@ function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; 
     const rr = [o.R * (0.38 + big * 0.35), o.R * (0.3 + big * 0.28), o.R * (0.17 + big * 0.12), o.R * 0.07];
     bark.tube(pts, rr, l0 ? 7 : 4, 2, 1.5, (t) => 0.55 + 0.4 * (1 - t));
   }
-  const crownC = V(0, trunkH + o.crown * 0.35, 0); const tips: V3[] = [];
-  for (let b = 0; b < o.nb; b++) {
-    const t0 = 0.55 + 0.45 * rnd(), bp = path[Math.round(t0 * seg)].clone();
-    const az = b * 2.4 + rnd(), el = 0.45 + 0.55 * rnd(), L = o.crown * (0.75 + 0.5 * rnd());
-    const pts: V3[] = [], rr: number[] = [];
+  const crownC = V(0, trunkH + o.crown * SH.crownY, 0); const tips: V3[] = [];
+  const nb = Math.round(o.nb * (o.dead ? 1.5 : l0 ? 1.3 : 1));
+  const pick = (r: [number, number]) => r[0] + (r[1] - r[0]) * rnd();
+  for (let b = 0; b < nb; b++) {
+    const major = o.fork && b < 2; // forquilha: dois troncos secundários grossos
+    const t0 = major ? 0.5 + 0.12 * rnd() : pick(SH.t0), bp = path[Math.round(t0 * seg)].clone();
+    const az = major ? b * 3.14 + rnd() * 0.8 : b * 2.4 + rnd(), el = major ? 1.05 + 0.2 * rnd() : pick(SH.el);
+    const L = o.crown * (major ? 1.15 : pick(SH.len)) * (0.9 + 0.2 * (1 - t0));
+    const pts: V3[] = [], rr: number[] = []; const bend = (rnd() - 0.5) * 0.9;
     for (let k = 0; k <= 5; k++) {
       const s = k / 5;
-      pts.push(V(bp.x + Math.cos(az) * s * L * Math.cos(el) + (rnd() - 0.5) * 0.3, bp.y + s * L * Math.sin(el) * (1 - 0.45 * s), bp.z + Math.sin(az) * s * L * Math.cos(el) + (rnd() - 0.5) * 0.3));
-      rr.push(Math.max(0.025, o.R * (0.46 - 0.16 * t0) * (1 - 0.88 * s)));
+      const yy = bp.y + s * L * Math.sin(el) * (1 - 0.45 * s) + SH.lift * s * s * L * 0.35 - SH.droop * s * s * L * 0.6;
+      pts.push(V(bp.x + Math.cos(az + bend * s) * s * L * Math.cos(el) + (rnd() - 0.5) * 0.3, yy, bp.z + Math.sin(az + bend * s) * s * L * Math.cos(el) + (rnd() - 0.5) * 0.3));
+      rr.push(Math.max(0.025, o.R * (major ? 0.62 : 0.46 - 0.16 * t0) * (1 - 0.88 * s)));
     }
     bark.tube(pts, rr, l0 ? 6 : 4, 1.5, 1.6, (t) => 0.6 + 0.4 * t);
     for (let k = 2; k <= 5; k++) tips.push(pts[k]);
-    if (l0) for (let sb = 0; sb < 2; sb++) {
-      const k0 = 2 + sb, a2 = az + (sb ? 0.9 : -0.9) + rnd() * 0.4, L2 = L * 0.42, p0 = pts[k0];
+    if (l0) for (let sb = 0; sb < (o.dead ? 3 : 2); sb++) {
+      const k0 = 2 + sb, a2 = az + (sb % 2 ? 0.9 : -0.9) * (1 + 0.3 * sb) + rnd() * 0.4, L2 = L * (0.38 + 0.1 * rnd()), p0 = pts[Math.min(k0, 5)];
       const q: V3[] = [], qr: number[] = [];
-      for (let k = 0; k <= 3; k++) { const s = k / 3; q.push(V(p0.x + Math.cos(a2) * s * L2, p0.y + s * L2 * 0.45 + 0.2 * Math.sin(s * 3), p0.z + Math.sin(a2) * s * L2)); qr.push(Math.max(0.02, rr[k0] * 0.55 * (1 - 0.85 * s))); }
+      for (let k = 0; k <= 3; k++) { const s = k / 3; q.push(V(p0.x + Math.cos(a2) * s * L2, p0.y + s * L2 * 0.45 - SH.droop * s * s * L2 * 0.5 + 0.2 * Math.sin(s * 3), p0.z + Math.sin(a2) * s * L2)); qr.push(Math.max(0.02, rr[Math.min(k0, 5)] * 0.55 * (1 - 0.85 * s))); }
       bark.tube(q, qr, 5, 1, 1.4); q.forEach((p) => tips.push(p));
     }
   }
   tips.push(V(path[seg].x, path[seg].y + o.crown * 0.55, path[seg].z), V(path[seg].x, path[seg].y + o.crown * 0.3, path[seg].z));
-  for (let i = 0; i < o.cards; i++) {
-    const c = tips[Math.floor(rnd() * tips.length)].clone().add(rv(rnd).multiplyScalar(o.csize * 0.45));
+  // folhagem em tufos: cartões menores e mais numerosos no LOD0; menos e maiores no LOD1 (economiza geometria à distância)
+  const ncards = Math.round(o.cards * (l0 ? 1.35 : 0.5)), cs = o.csize * (l0 ? 0.92 : 1.45);
+  for (let i = 0; i < ncards; i++) {
+    const tip = tips[Math.floor(rnd() * tips.length)];
+    const c = tip.clone().add(rv(rnd).multiplyScalar(cs * 0.5)); c.y -= SH.droop * rnd() * cs * 0.8;
     const n = rv(rnd).add(V(0, 1.1, 0)).normalize(); const u = V().crossVectors(n, rv(rnd)).normalize(); const v = V().crossVectors(n, u);
-    const size = o.csize * (0.8 + 0.5 * rnd());
+    const kls = rnd(); const size = cs * (kls < 0.22 ? 0.55 + 0.2 * rnd() : kls > 0.86 ? 1.25 + 0.3 * rnd() : 0.85 + 0.35 * rnd());
     const nrm = V().subVectors(c, crownC).normalize().lerp(UP, 0.28).normalize();
-    const ao = 0.5 + 0.6 * clamp((c.y - trunkH * 0.55) / (o.crown * 1.2));
-    const tint = ao * (0.85 + 0.25 * rnd());
+    const ao = 0.45 + 0.65 * clamp((c.y - trunkH * 0.55) / (o.crown * 1.25));
+    const tint = ao * (0.82 + 0.3 * rnd());
     leaf.quad(c, u.multiplyScalar(size / 2), v.multiplyScalar(size / 2), nrm, [tint, tint, tint]);
   }
   if (o.lianas) {
@@ -147,10 +167,10 @@ function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; 
 }
 
 // ═════════════ Conífera ═════════════
-function pineTree(rnd: () => number, o: { H: number; R: number; lod: number }): Built {
+function pineTree(rnd: () => number, o: { H: number; R: number; lod: number; slim?: number; bare?: number; lean?: number }): Built {
   const bark = new GB(), leaf = new GB(); const l0 = o.lod === 0;
   const seg = l0 ? 12 : 4, sides = l0 ? 12 : 6; const path: V3[] = [], radii: number[] = [];
-  const ph = rnd() * 6.28, lean = o.H * 0.012;
+  const ph = rnd() * 6.28, lean = o.H * (o.lean ?? 0.012);
   for (let i = 0; i <= seg; i++) {
     const t = i / seg;
     path.push(V(Math.sin(t * 3 + ph) * lean * t, -0.35 + t * (o.H + 0.35), Math.cos(t * 2.4 + ph) * lean * t));
@@ -163,7 +183,7 @@ function pineTree(rnd: () => number, o: { H: number; R: number; lod: number }): 
     const az = (i / nrR) * 6.28 + rnd(), c = Math.cos(az), s = Math.sin(az), reach = o.R * (2.2 + rnd());
     bark.tube([V(c * o.R * 0.5, 0.9, s * o.R * 0.5), V(c * reach * 0.5, 0.2, s * reach * 0.5), V(c * reach, -0.3, s * reach)], [o.R * 0.35, o.R * 0.2, o.R * 0.06], 5, 2, 1.5, (t) => 0.6 + 0.3 * (1 - t));
   }
-  const y0 = o.H * 0.13, Lmax = 0.19 * o.H + 0.3, step = l0 ? 0.85 : 1.9;
+  const y0 = o.H * (o.bare ?? 0.13), Lmax = 0.19 * (o.slim ?? 1) * o.H + 0.3, step = l0 ? 0.85 : 1.9;
   const nw = Math.max(3, Math.floor((o.H - y0) / step)), nb = l0 ? 7 : 4;
   for (let w = 0; w < nw; w++) {
     const tt = w / nw, y = y0 + tt * (o.H - y0 - 0.5), L = Math.max(0.5, Lmax * Math.pow(1 - tt, 0.85) + 0.25);
@@ -243,8 +263,8 @@ function fernPlant(rnd: () => number, o: { n: number; len: number; w: number; lo
   }
   return { bark: null, leaf: leaf.build(), r: 0 };
 }
-function grassPlant(rnd: () => number, o: { h: number; lod: number }): Built {
-  const leaf = new GB(); const n = o.lod === 0 ? 5 : 3;
+function grassPlant(rnd: () => number, o: { h: number; lod: number; blades?: number }): Built {
+  const leaf = new GB(); const n = o.lod === 0 ? (o.blades ?? 5) : Math.ceil((o.blades ?? 5) * 0.6);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI + rnd() * 0.3, w = o.h * (0.55 + 0.4 * rnd()), ax = V(Math.cos(a) * w / 2, 0, Math.sin(a) * w / 2);
     leaf.quad(V((rnd() - 0.5) * 0.2, o.h / 2, (rnd() - 0.5) * 0.2), ax, V(0, o.h / 2, 0), V(0, 1, 0).add(V(rnd() - 0.5, 0, rnd() - 0.5).multiplyScalar(0.3)).normalize(), [0.75, 0.75, 0.75]);
@@ -311,7 +331,7 @@ function rockGeo(seed: number, detail: number): THREE.BufferGeometry {
 
 // ═════════════ Espécies, materiais e instanciamento ═════════════
 interface Variant { lods: Built[] }
-interface Species { key: string; variants: Variant[]; bark?: THREE.Material; leaf?: THREE.Material; lod0: number; far: number; shadow: number }
+interface Species { key: string; variants: Variant[]; bark?: THREE.Material; leaf?: THREE.Material; lod0: number; far: number; shadow: number; top?: number }
 export interface Placement { x: number; y: number; z: number; s: number; ry: number; v: number; tint: THREE.Color; lean?: V3; leanA?: number; tiltX?: number; tiltZ?: number }
 export interface Collider { x: number; z: number; r: number; soft?: boolean }
 
@@ -331,15 +351,15 @@ function translucent(m: THREE.Material) {
 
 class Foliage {
   root = new THREE.Group();
-  groups: { g0: THREE.Group; g1: THREE.Group; cx: number; cz: number; r: number; sp: Species; sh: boolean }[] = [];
-  total = 0;
+  groups: { g0: THREE.Group; g1: THREE.Group; cx: number; cz: number; r: number; sp: Species; sh: boolean; topY: number; occ: number; id: number }[] = [];
+  total = 0; tick = 0; hidden = 0; shown = 0;
   add(sp: Species, pl: Placement[]) {
     const B = new Map<number, Placement[]>();
     for (const p of pl) { const k = Math.floor(p.x / 160) * 1000 + Math.floor(p.z / 160); const a = B.get(k); if (a) a.push(p); else B.set(k, [p]); }
     const d = new THREE.Object3D(); const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), ax = V(), col = new THREE.Color();
     B.forEach((items) => {
-      const g0 = new THREE.Group(), g1 = new THREE.Group(); let mx = 1e9, Mx = -1e9, mz = 1e9, Mz = -1e9;
-      items.forEach((p) => { mx = Math.min(mx, p.x); Mx = Math.max(Mx, p.x); mz = Math.min(mz, p.z); Mz = Math.max(Mz, p.z); });
+      const g0 = new THREE.Group(), g1 = new THREE.Group(); let mx = 1e9, Mx = -1e9, mz = 1e9, Mz = -1e9, My = -1e9;
+      items.forEach((p) => { mx = Math.min(mx, p.x); Mx = Math.max(Mx, p.x); mz = Math.min(mz, p.z); Mz = Math.max(Mz, p.z); My = Math.max(My, p.y); });
       const cx = (mx + Mx) / 2, cz = (mz + Mz) / 2, r = Math.hypot(Mx - mx, Mz - mz) / 2 + 30;
       sp.variants.forEach((vr, vi) => {
         const it = items.filter((p) => p.v === vi); if (!it.length) return;
@@ -361,18 +381,34 @@ class Foliage {
         });
       });
       this.root.add(g0, g1); g1.visible = false; this.total += items.length;
-      this.groups.push({ g0, g1, cx, cz, r, sp, sh: false });
+      this.groups.push({ g0, g1, cx, cz, r, sp, sh: false, topY: My + (sp.top ?? 0) * 1.0, occ: 0, id: this.groups.length });
     });
   }
-  update(cam: V3) {
+  /**
+   * Oclusão por relevo: lança raios da câmera até 5 pontos (topo) de cada chunk. Se o terreno (heightfield)
+   * bloqueia todos, o chunk inteiro deixa de ser renderizado (inclusive na passagem de sombras).
+   * Cada chunk é testado a cada 6 quadros (escalonado) e só some após 2 testes consecutivos ocultos.
+   */
+  update(cam: V3, blocked?: (cx: number, cy: number, cz: number, tx: number, ty: number, tz: number) => boolean) {
+    this.tick++; let hid = 0, vis0 = 0;
     for (const g of this.groups) {
       const d = Math.hypot(cam.x - g.cx, cam.z - g.cz) - g.r;
-      const vis = d < g.sp.far, near = d < g.sp.lod0;
+      let vis = d < g.sp.far; const near = d < g.sp.lod0;
+      if (vis && blocked && d > 70 && g.sp.top) {
+        if ((this.tick + g.id) % 6 === 0) {
+          const k = g.r * 0.55; let all = true;
+          for (const [ox, oz] of [[0, 0], [k, 0], [-k, 0], [0, k], [0, -k]]) if (!blocked(cam.x, cam.y, cam.z, g.cx + ox, g.topY, g.cz + oz)) { all = false; break; }
+          g.occ = all ? Math.min(g.occ + 1, 3) : 0;
+        }
+        if (g.occ >= 2) { vis = false; hid++; }
+      } else g.occ = 0;
+      if (vis) vis0++;
       const hasL1 = g.g1.children.length > 0;
       g.g0.visible = vis && (near || !hasL1); g.g1.visible = vis && !near && hasL1;
-      const sh = d < g.sp.shadow;
+      const sh = vis && d < g.sp.shadow;
       if (sh !== g.sh) { g.sh = sh; for (const c of g.g0.children) c.castShadow = sh; }
     }
+    this.hidden = hid; this.shown = vis0;
   }
 }
 
@@ -381,7 +417,7 @@ const PAL = {
   yellow: ['#e8c33a', '#f0d050', '#d9a824'], orange: ['#e07a1f', '#d9631a', '#f09030'], red: ['#b3261c', '#c8341f', '#a01c18'], brown: ['#8a5a2a', '#a06a30', '#6e4a24'],
   pine: ['#1f3a22', '#294a2a', '#17301c', '#34553a'], palm: ['#3a7a2a', '#4a8f32', '#2c6a24'], bush: ['#2a5a24', '#3a6a2c', '#4a7a30'], bushA: ['#b8561c', '#c98a2a', '#8a5a2a'],
   dry: ['#8a8452', '#9a9060', '#6d6a40'], snowB: ['#dfe8ee', '#c4d2d8', '#8fa59a'], fern: ['#2d6a2a', '#3f8030', '#2a5a28'], banana: ['#2e7d32'],
-  grass: ['#4a7a2a', '#6a9a3a', '#3a6a24'], grassD: ['#b8a860', '#a89850', '#c8b870'], grassA: ['#a88a3a', '#9a7a30', '#c09a48'], coastB: ['#3a7a34', '#4e8a3a', '#2f6a2c'],
+  grass: ['#4a7a2a', '#6a9a3a', '#3a6a24'], oakLight: ['#3f6a2a', '#58802f', '#6c9338'], olive: ['#6a7a35', '#7d8a3c', '#58682c'], acacia: ['#7a8a3a', '#8c9a46', '#66783a'], birch: ['#7fa63a', '#98b845', '#6a9632'], grassTall: ['#5c8a30', '#7aa63e', '#4a7a2a'], grassWild: ['#8a9a45', '#a0a850', '#70853a'], fernA: ['#8a6a2a', '#a07a30', '#6a5a24'], grassD: ['#b8a860', '#a89850', '#c8b870'], grassA: ['#a88a3a', '#9a7a30', '#c09a48'], coastB: ['#3a7a34', '#4e8a3a', '#2f6a2c'],
 };
 
 export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd: () => number, q: number, fogFar: number) {
@@ -394,9 +430,15 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     addWind(m, o.sway ?? 0.0005, o.flutter ?? 0.03); if (o.tr !== false) translucent(m); return m;
   };
   const barkMat = (name: string, sway: number) => { const m = makeStd(name, { vertexColors: true, normalScale: 1.4 }); addWind(m, sway, 0); return m; };
-  const mkSpecies = (key: string, nv: number, make: (i: number, lod: number) => Built, mats: { bark?: THREE.Material; leaf?: THREE.Material }, lod0: number, far: number, shadow: number): Species => ({
+  const mkSpecies = (key: string, nv: number, make: (i: number, lod: number) => Built, mats: { bark?: THREE.Material; leaf?: THREE.Material }, lod0: number, far: number, shadow: number): Species => withTop({
     key, variants: Array.from({ length: nv }, (_, i) => ({ lods: [make(i, 0), make(i, 1)] })), bark: mats.bark, leaf: mats.leaf, lod0, far, shadow,
   });
+  // altura máxima (para o teste de oclusão por relevo)
+  const withTop = (sp: Species): Species => {
+    let t = 0;
+    for (const v of sp.variants) for (const g of [v.lods[0].bark, v.lods[0].leaf]) { if (!g) continue; g.computeBoundingBox(); t = Math.max(t, g.boundingBox!.max.y); }
+    sp.top = t * 1.45 + 1; return sp;
+  };
   const treeFar = Math.min(fogFar, 950), ugFar = 130;
   const SP: Record<string, Species> = {};
   const seedRnd = () => rnd;
@@ -404,30 +446,30 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
   const oakBark = () => barkMat('barkOak', 0.0005), pineBark = () => barkMat('barkPine', 0.0004);
   switch (bio) {
     case 'mudForest':
-      SP.tree = mkSpecies('oak', 3, (i, l) => broadTree(seedRnd(), { H: 20 + i * 2.5, R: 0.52 + i * 0.07, crown: 8 + i * 0.6, nb: 8, cards: 120, csize: 3.8, lod: l }), { bark: oakBark(), leaf: leafMat('broad', PAL.oak) }, 90, treeFar, 110);
+      SP.tree = mkSpecies('oak', 3, (i, l) => broadTree(seedRnd(), { H: 20 + i * 2.5, R: 0.52 + i * 0.07, crown: 8 + i * 0.6, nb: 8, cards: 120, csize: 3.8, lod: l, shape: (['round', 'spread', 'ovoid'] as Shape[])[i], fork: i === 1 }), { bark: oakBark(), leaf: leafMat('broad', PAL.oak) }, 90, treeFar, 110);
       SP.sapling = mkSpecies('sap', 2, (i, l) => broadTree(seedRnd(), { H: 6 + i * 1.5, R: 0.14, crown: 2.8, nb: 5, cards: 40, csize: 1.9, lod: l }), { bark: oakBark(), leaf: leafMat('broad', PAL.oak) }, 60, 300, 50);
       break;
     case 'jungle':
-      SP.tree = mkSpecies('giant', 3, (i, l) => broadTree(seedRnd(), { H: 32 + i * 4, R: 1.0 + i * 0.15, crown: 11, nb: 8, cards: 150, csize: 6, lod: l, buttress: true, lianas: true }), { bark: barkMat('barkTrop', 0.0003), leaf: leafMat('broad', PAL.jungle, { sway: 0.0003 }) }, 100, treeFar, 120);
-      SP.mid = mkSpecies('mid', 3, (i, l) => broadTree(seedRnd(), { H: 14 + i * 3, R: 0.3 + i * 0.05, crown: 5.5, nb: 6, cards: 80, csize: 3.2, lod: l, lianas: true }), { bark: barkMat('barkTrop', 0.0006), leaf: leafMat('broad', PAL.tropMid) }, 80, 500, 80);
+      SP.tree = mkSpecies('giant', 3, (i, l) => broadTree(seedRnd(), { H: 32 + i * 4, R: 1.0 + i * 0.15, crown: 11, nb: 8, cards: 150, csize: 6, lod: l, buttress: true, lianas: true, shape: (['round', 'umbrella', 'ovoid'] as Shape[])[i] }), { bark: barkMat('barkTrop', 0.0003), leaf: leafMat('broad', PAL.jungle, { sway: 0.0003 }) }, 100, treeFar, 120);
+      SP.mid = mkSpecies('mid', 3, (i, l) => broadTree(seedRnd(), { H: 14 + i * 3, R: 0.3 + i * 0.05, crown: 5.5, nb: 6, cards: 80, csize: 3.2, lod: l, lianas: true, shape: (['ovoid', 'round', 'spread'] as Shape[])[i] }), { bark: barkMat('barkTrop', 0.0006), leaf: leafMat('broad', PAL.tropMid) }, 80, 500, 80);
       SP.palm = mkSpecies('palm', 3, (i, l) => palmTree(seedRnd(), { H: 8 + i * 3, lod: l }), { bark: barkMat('barkPalm', 0.0014), leaf: leafMat('frond', PAL.palm, { sway: 0.0004, flutter: 0.05, rough: 0.5 }) }, 80, 450, 70);
       SP.banana = mkSpecies('banana', 2, (_, l) => bananaPlant(seedRnd(), { lod: l }), { bark: barkMat('barkTrop', 0.01), leaf: leafMat('banana', PAL.banana, { sway: 0.02, flutter: 0.04, rough: 0.35, alpha: 0.4 }) }, 40, ugFar + 40, 30);
       break;
     case 'pine': case 'snow': {
       const snow = bio === 'snow';
-      SP.tree = mkSpecies('pine', 3, (i, l) => pineTree(seedRnd(), { H: 20 + i * 5, R: 0.42 + i * 0.07, lod: l }), { bark: pineBark(), leaf: leafMat('needle', PAL.pine, { snow, sway: 0.0003, flutter: 0.0 }) }, 90, treeFar, 110);
+      SP.tree = mkSpecies('pine', 3, (i, l) => pineTree(seedRnd(), { H: 20 + i * 5, R: 0.42 + i * 0.07, lod: l, slim: [0.8, 1, 1.25][i], bare: [0.1, 0.14, 0.3][i], lean: [0.01, 0.02, 0.035][i] }), { bark: pineBark(), leaf: leafMat('needle', PAL.pine, { snow, sway: 0.0003, flutter: 0.0 }) }, 90, treeFar, 110);
       SP.sapling = mkSpecies('pineS', 2, (i, l) => pineTree(seedRnd(), { H: 6 + i * 2.5, R: 0.13, lod: l }), { bark: pineBark(), leaf: leafMat('needle', PAL.pine, { snow, sway: 0.002, flutter: 0 }) }, 60, 320, 50);
       break;
     }
     case 'autumn': {
-      const mk = (pal: string[]) => mkSpecies('aut', 2, (i, l) => broadTree(seedRnd(), { H: 18 + i * 3, R: 0.5 + i * 0.08, crown: 8 + i, nb: 8, cards: 120, csize: 3.8, lod: l }), { bark: oakBark(), leaf: leafMat('broad', pal) }, 90, treeFar, 110);
+      const mk = (pal: string[]) => mkSpecies('aut', 2, (i, l) => broadTree(seedRnd(), { H: 18 + i * 3, R: 0.5 + i * 0.08, crown: 8 + i, nb: 8, cards: 120, csize: 3.8, lod: l, shape: i ? 'spread' : 'round', fork: i === 1 }), { bark: oakBark(), leaf: leafMat('broad', pal) }, 90, treeFar, 110);
       SP.tree = mk(PAL.yellow); SP.tree2 = mk(PAL.orange); SP.tree3 = mk(PAL.red); SP.tree4 = mk(PAL.brown);
       SP.sapling = mkSpecies('sap', 2, (i, l) => broadTree(seedRnd(), { H: 6 + i * 1.5, R: 0.14, crown: 2.8, nb: 5, cards: 40, csize: 1.9, lod: l }), { bark: oakBark(), leaf: leafMat('broad', PAL.orange) }, 60, 300, 50);
       break;
     }
     case 'coast':
       SP.palm = mkSpecies('palm', 4, (i, l) => palmTree(seedRnd(), { H: 8 + i * 2.5, lod: l }), { bark: barkMat('barkPalm', 0.0016), leaf: leafMat('frond', PAL.palm, { sway: 0.0005, flutter: 0.06, rough: 0.5 }) }, 90, 600, 80);
-      SP.tree = mkSpecies('tropical', 3, (i, l) => broadTree(seedRnd(), { H: 12 + i * 3, R: 0.32 + i * 0.05, crown: 5.5, nb: 6, cards: 80, csize: 3.4, lod: l }), { bark: barkMat('barkTrop', 0.0007), leaf: leafMat('broad', PAL.coastB) }, 80, 500, 80);
+      SP.tree = mkSpecies('tropical', 3, (i, l) => broadTree(seedRnd(), { H: 12 + i * 3, R: 0.32 + i * 0.05, crown: 5.5, nb: 6, cards: 80, csize: 3.4, lod: l, shape: (['spread', 'round', 'umbrella'] as Shape[])[i] }), { bark: barkMat('barkTrop', 0.0007), leaf: leafMat('broad', PAL.coastB) }, 80, 500, 80);
       SP.banana = mkSpecies('banana', 2, (_, l) => bananaPlant(seedRnd(), { lod: l }), { bark: barkMat('barkTrop', 0.01), leaf: leafMat('banana', PAL.banana, { sway: 0.02, flutter: 0.05, rough: 0.35 }) }, 40, 170, 30);
       break;
     case 'urban':
@@ -453,6 +495,22 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
   } as Species);
   SP.rockS = rockSpecies('rockS', 3); SP.rockM = rockSpecies('rockM', 3); SP.rockL = rockSpecies('rockL', 4);
 
+  // ───── Agente 01: espécies extras (variedade de silhuetas, capim alto, arbustos secundários, árvores mortas) ─────
+  const st = STYLES[bio];
+  {
+    const tallPal = { mudForest: PAL.grassTall, jungle: PAL.grassTall, pine: PAL.grassWild, autumn: PAL.grassA, desert: PAL.grassD, snow: PAL.grassD, coast: PAL.grassD, urban: PAL.grassD }[bio];
+    if (bio !== 'snow') SP.tall = mkSpecies('tall', 3, (i, l) => grassPlant(seedRnd(), { h: 1.15 + i * 0.38, lod: l, blades: 8 }), { leaf: leafMat('grass', tallPal, { sway: 0.05, flutter: 0, alpha: 0.38, tr: false }) }, 28, 135, 0);
+    const bush2Pal = { mudForest: PAL.olive, jungle: PAL.tropMid, pine: PAL.olive, autumn: PAL.brown, desert: PAL.dry, snow: PAL.snowB, coast: PAL.olive, urban: PAL.olive }[bio];
+    SP.bush2 = mkSpecies('bush2', 3, (i, l) => bushPlant(seedRnd(), { size: bio === 'desert' ? 0.6 + i * 0.25 : 1.6 + i * 0.5, lod: l, n: 22 }), { bark: barkMat('barkOak', 0.006), leaf: leafMat('bush', bush2Pal, { sway: 0.01, flutter: 0.03, alpha: 0.4 }) }, 45, ugFar + 20, 30);
+    if ((bio === 'autumn' || bio === 'pine') && !SP.fern) SP.fern = mkSpecies('fern', 3, (_, l) => fernPlant(seedRnd(), { n: 12, len: 1.05, w: 0.2, lod: l, lift: 0.05 }), { leaf: leafMat('fern', bio === 'pine' ? PAL.fern : PAL.fernA, { sway: 0.015, flutter: 0.02, alpha: 0.4 }) }, 35, ugFar, 0);
+    if (bio === 'mudForest') SP.tree2 = mkSpecies('beech', 3, (i, l) => broadTree(seedRnd(), { H: 26 + i * 3, R: 0.4 + i * 0.05, crown: 6 + i * 0.4, nb: 8, cards: 130, csize: 3.0, lod: l, shape: 'columnar' }), { bark: oakBark(), leaf: leafMat('broad', PAL.oakLight) }, 90, treeFar, 110);
+    if (bio === 'jungle') SP.tree2 = mkSpecies('fig', 3, (i, l) => broadTree(seedRnd(), { H: 22 + i * 3, R: 0.6 + i * 0.06, crown: 9, nb: 7, cards: 120, csize: 4.4, lod: l, shape: 'umbrella', lianas: true, buttress: true }), { bark: barkMat('barkTrop', 0.0004), leaf: leafMat('broad', PAL.tropMid, { sway: 0.0003 }) }, 100, treeFar, 110);
+    if (bio === 'coast') SP.tree2 = mkSpecies('acacia', 3, (i, l) => broadTree(seedRnd(), { H: 9 + i * 2, R: 0.28, crown: 5.2, nb: 7, cards: 60, csize: 2.7, lod: l, shape: 'umbrella' }), { bark: barkMat('barkTrop', 0.0008), leaf: leafMat('broad', PAL.olive) }, 80, 450, 70);
+    if (bio === 'pine') SP.tree2 = mkSpecies('birch', 2, (i, l) => broadTree(seedRnd(), { H: 12 + i * 2, R: 0.2, crown: 4, nb: 7, cards: 70, csize: 2.3, lod: l, shape: 'ovoid' }), { bark: oakBark(), leaf: leafMat('broad', PAL.birch) }, 80, 420, 70);
+    if (bio === 'desert') SP.acacia = mkSpecies('acacia', 3, (i, l) => broadTree(seedRnd(), { H: 7 + i * 1.8, R: 0.26, crown: 4.4, nb: 7, cards: 55, csize: 2.5, lod: l, shape: 'umbrella' }), { bark: oakBark(), leaf: leafMat('broad', PAL.acacia, { sway: 0.0008 }) }, 90, 600, 70);
+    if (bio === 'desert' || bio === 'mudForest' || bio === 'autumn' || bio === 'pine') SP.dead = mkSpecies('snag', 2, (i, l) => broadTree(seedRnd(), { H: (bio === 'desert' ? 6 : 13) + i * 3, R: 0.3 + i * 0.05, crown: bio === 'desert' ? 3.6 : 5.5, nb: 8, cards: 0, csize: 1, lod: l, shape: 'spread', dead: true }), { bark: oakBark() }, 80, 400, 60);
+  }
+
   // ───── distribuição ─────
   const occ = new Map<number, { x: number; z: number; r: number }[]>();
   const okey = (x: number, z: number) => Math.floor(x / 10) * 4096 + Math.floor(z / 10);
@@ -475,9 +533,14 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     return false;
   };
   interface Rule { sp: string; n: number; mode: 'road' | 'field'; e0: number; e1: number; slope: number; s: [number, number]; space: number; pw?: number; sp2?: number; clump?: [number, number, number]; hmin?: number; hmax?: number; sink?: number; col?: number; tint?: (r: () => number) => THREE.Color; tilt?: number; moist?: number; maxD?: number }
+  const TREES = new Set(['tree', 'tree2', 'tree3', 'tree4', 'mid', 'palm', 'sapling', 'acacia', 'dead']), SHRUBS = new Set(['bush', 'bush2', 'fern', 'banana']);
+  // clareiras: áreas abertas intercaladas com floresta fechada (máscara de ruído de baixa frequência)
+  const clearThr = 0.76 - 0.2 * st.clearing;
+  const clearAt = (x: number, z: number) => smooth(clearThr, clearThr + 0.07, 0.5 + 0.5 * noiseC.fbm(x * 0.0065 + 90, z * 0.0065 - 40, 3));
   const lerpC = (a: number, b: number) => (r: () => number) => new THREE.Color(a).lerp(new THREE.Color(b), r());
   const run = (rule: Rule) => {
-    const sp = SP[rule.sp]; if (!sp) return; const list: Placement[] = []; const target = Math.floor(rule.n * q); let tries = 0;
+    const sp = SP[rule.sp]; if (!sp) return; const list: Placement[] = []; const isTree = TREES.has(rule.sp), isShrub = SHRUBS.has(rule.sp);
+    const target = Math.floor(rule.n * q * (isTree ? st.density : isShrub ? st.shrub : 1)); let tries = 0;
     while (list.length < target && tries++ < target * 7) {
       let x: number, z: number;
       if (rule.mode === 'road') {
@@ -494,6 +557,7 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       if (dist < 60 && S[terrain.ridx[Math.round((z + 640) / terrain.cell) * terrain.N + Math.round((x + 640) / terrain.cell)]].pit > 0.25) continue;
       if (terrain.slopeAt(x, z) > rule.slope) continue;
       if (rule.clump) { const n = 0.5 + 0.5 * noiseC.fbm(x * rule.clump[0] + rule.clump[2], z * rule.clump[0], 3); if (n < rule.clump[1]) continue; }
+      if ((isTree || isShrub) && st.clearing > 0) { const c = clearAt(x, z); if (c > 0 && rnd() < c * (isTree ? (rule.mode === 'road' ? 0.8 : 0.95) : 0.45)) continue; }
       if (rule.moist !== undefined) { const m = 0.5 + 0.5 * noiseC.fbm(x * 0.012 + 40, z * 0.012, 3); if (m < rule.moist) continue; }
       const s = lerp(rule.s[0], rule.s[1], Math.pow(rnd(), rule.sp2 ?? 1.5)), rad = rule.space * s;
       if (rule.space > 0) { if (!free(x, z, rad)) continue; claim(x, z, rad); }
@@ -507,7 +571,7 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
 
   const T = (b: THREE.Color | number) => b;
   void T;
-  const rockT = (bio === 'snow') ? lerpC(0xc8d0d8, 0xffffff) : bio === 'desert' ? lerpC(0xd8b090, 0xffe0c0) : lerpC(0x9a9a92, 0xe0ddd0);
+  const rockT = (bio === 'snow') ? lerpC(0xc8d0d8, 0xffffff) : bio === 'desert' ? lerpC(0xc8905c, 0xf0b684) : lerpC(0x9a9a92, 0xe0ddd0);
   const R = (r: Partial<Rule> & { sp: string; n: number; s: [number, number] }): Rule => ({ mode: 'road', e0: 2, e1: 60, slope: 0.9, space: 1, ...r });
   switch (bio) {
     case 'mudForest':
@@ -562,9 +626,11 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       run(R({ sp: 'bush', n: 800, e0: 3, e1: 80, s: [0.6, 1.3], space: 0.6, clump: [0.01, 0.35, 2], slope: 0.5 }));
       run(R({ sp: 'bush', n: 700, mode: 'field', e0: 20, e1: 1e9, s: [0.6, 1.3], space: 0.6, clump: [0.01, 0.4, 5], slope: 0.5 }));
       run(R({ sp: 'grass', n: 1500, e0: 3, e1: 60, s: [0.6, 1.2], space: 0, slope: 0.4, clump: [0.012, 0.45, 8] }));
-      run(R({ sp: 'rockS', n: 700, e0: 1, e1: 40, s: [0.25, 0.9], space: 0.4, sink: 0.15, tint: rockT, tilt: 0.6, col: 0.55, slope: 1.5 }));
-      run(R({ sp: 'rockM', n: 330, e0: 3, e1: 100, s: [1.6, 4.2], space: 1.2, sink: 0.35, tint: rockT, col: 0.7, slope: 1.5 }));
-      run(R({ sp: 'rockL', n: 130, e0: 14, e1: 200, s: [7, 20], space: 0.5, sink: 2, tint: rockT, slope: 3, col: 0.7 }));
+      // pedras e afloramentos em grupos naturais (sem montanhas gigantes)
+      run(R({ sp: 'rockS', n: 900, e0: 1, e1: 45, s: [0.25, 0.9], space: 0.4, sink: 0.15, tint: rockT, tilt: 0.6, col: 0.55, slope: 1.6, clump: [0.016, 0.42, 14] }));
+      run(R({ sp: 'rockM', n: 360, e0: 3, e1: 110, s: [1.4, 3.8], space: 1.2, sink: 0.35, tint: rockT, col: 0.7, slope: 1.6, clump: [0.012, 0.5, 6] }));
+      run(R({ sp: 'rockL', n: 110, e0: 14, e1: 230, s: [3.5, 9], space: 0.5, sink: 1.1, tint: rockT, slope: 3, col: 0.7, clump: [0.01, 0.52, 22] }));
+      run(R({ sp: 'rockM', n: 260, mode: 'field', e0: 40, e1: 1e9, s: [1.6, 4.4], space: 1.2, sink: 0.4, tint: rockT, slope: 2.2, clump: [0.008, 0.55, 31] }));
       break;
     case 'snow':
       run(R({ sp: 'tree', n: 2800, e0: 2.6, e1: 90, s: [0.6, 1.3], space: 2.2, col: 0.5, slope: 1.1, pw: 1.5 }));
@@ -593,6 +659,22 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       break;
   }
 
+  // ── capim alto nas margens, arbustos secundários, árvores de outras espécies e árvores mortas ──
+  if (SP.tall) {
+    run(R({ sp: 'tall', n: Math.round(3600 * st.tallGrass), e0: 0.3, e1: 6.5, pw: 1.8, s: [0.9, 1.5], space: 0, slope: 1.3 }));
+    run(R({ sp: 'tall', n: Math.round(1800 * st.tallGrass), e0: 5, e1: 40, s: [0.8, 1.4], space: 0, slope: 1, clump: [0.03, 0.48, 12] }));
+  }
+  run(R({ sp: 'bush2', n: 900, e0: 1, e1: 45, s: [0.7, 1.4], space: 0.4, clump: [0.02, 0.4, 21], tint: lerpC(0xc8d0b8, 0xffffff) }));
+  if (SP.tree2) {
+    run(R({ sp: 'tree2', n: bio === 'jungle' ? 380 : bio === 'coast' ? 300 : 900, e0: 3, e1: 80, s: [0.75, 1.25], space: 2.6, col: 0.5, pw: 1.5, clump: [0.007, 0.35, 33] }));
+    run(R({ sp: 'tree2', n: 700, mode: 'field', e0: 45, e1: 1e9, s: [0.8, 1.3], space: 3.2, slope: 1.1, clump: [0.008, 0.3, 17] }));
+  }
+  if (SP.acacia) {
+    run(R({ sp: 'acacia', n: 150, e0: 6, e1: 130, s: [0.8, 1.3], space: 3, col: 0.4, slope: 0.5, clump: [0.008, 0.45, 5] }));
+    run(R({ sp: 'acacia', n: 120, mode: 'field', e0: 30, e1: 1e9, s: [0.8, 1.3], space: 3, slope: 0.5, clump: [0.008, 0.5, 9] }));
+  }
+  if (SP.dead) run(R({ sp: 'dead', n: bio === 'desert' ? 70 : 40, e0: 4, e1: 70, s: [0.8, 1.3], space: 2, col: 0.4, slope: 0.7, clump: [0.01, 0.35, 9] }));
+
   // túneis de árvores: troncos inclinados sobre a pista
   if (SP.tree && S.some((p) => p.canopy)) {
     const list: Placement[] = [];
@@ -608,6 +690,13 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     }
     fol.add(SP.tree, list);
   }
-  return { root: fol.root, update: (cam: V3) => fol.update(cam), colliders, count: fol.total };
+  // teste de linha de visão contra o heightfield do terreno (oclusão por relevo)
+  const blocked = (cx: number, cy: number, cz: number, tx: number, ty: number, tz: number) => {
+    const dx = tx - cx, dz = tz - cz, dist = Math.hypot(dx, dz); if (dist < 60) return false;
+    const n = Math.min(40, Math.max(6, Math.floor(dist / 10)));
+    for (let i = 1; i < n; i++) { const t = i / n; if (terrain.hAt(cx + dx * t, cz + dz * t) > cy + (ty - cy) * t + 0.3) return true; }
+    return false;
+  };
+  return { root: fol.root, update: (cam: V3) => fol.update(cam, blocked), colliders, count: fol.total, stats: () => ({ shown: fol.shown, hidden: fol.hidden, total: fol.groups.length }) };
 }
 void getPBR; void smooth;

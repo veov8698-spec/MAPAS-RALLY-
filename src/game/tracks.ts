@@ -124,8 +124,8 @@ export const TRACKS: TrackDef[] = [
     env: { sunAz: 250, sunEl: 21, sunColor: 0xffbf78, sunI: 3.8, zenith: 0x5f84ad, horizon: 0xe5cdb0, fog: 0xc9b69e, fogD: 0.0013, hfD: 0.0035, hfFall: 0.045, hfBase: -8, cover: 0.55, cloudDark: 0.4, exposure: 1.05, bloom: 0.45, shafts: 0.9, weather: 'leaves', weatherI: 0.7, wind: 0.8, envI: 1.0 },
   },
   {
-    ...common, id: 5, key: 'desert', name: 'Deserto Al Khali', sub: 'Dunas gigantes · saltos radicais', biome: 'desert', diff: 5,
-    desc: 'O Quarto Vazio: dunas colossais, mesas rochosas e cânions. Subidas de areia, saltos naturais, passagens estreitas entre rochas e trechos de altíssima velocidade.',
+    ...common, id: 5, key: 'desert', name: 'Deserto Al Khali', sub: 'Dunas douradas · colinas rochosas · saltos', biome: 'desert', diff: 5,
+    desc: 'Deserto dourado ao entardecer: dunas amplas, pequenas colinas rochosas que podem ser percorridas, wadis secos, areia laranja e horizonte aberto. Subidas de areia, saltos naturais e trechos de altíssima velocidade.',
     seed: 505, heading: 90, y0: 20, width: 11, shoulder: 2.2, follow: 0.9, maxGrade: 0.17,
     cmds: meander(55, [760, 780, 740, 700], { rMin: 80, rMax: 220, aMin: 14, aMax: 38, sMin: 70, sMax: 160, mMax: 50, g: 0, gv: 1.5 }, 62, 110, -1, [1, -1, 1, -1], 50, 90),
     narrow: [{ at: 0.42, len: 150, v: 6.5 }, { at: 0.8, len: 110, v: 6.5 }],
@@ -134,7 +134,7 @@ export const TRACKS: TrackDef[] = [
     road: { layers: ['sandPacked', 'sandFine', 'sandCoarse', 'rockStrata'], types: [3, 3, 3, 9], plan: [[0, 0.75, 0.25, 0], [0.4, 0.3, 0.7, 0], [0.5, 0.5, 0.2, 0.3], [0.75, 0.4, 0.6, 0], [1, 0.8, 0.2, 0]], rut: 0.7, wet: 0, scale: [4, 3.2, 2, 4] },
     ground: { layers: ['sandFine', 'sandPacked', 'rockStrata', 'sandCoarse'], types: [3, 3, 9, 3], scale: [3.2, 4, 6, 2.4], rockS: [0.55, 0.9], l3: { mode: 'noise', a: 0.55, b: 0.7 }, l1: { f: 0.012, thr: 0.5 }, wet: 0 },
     relief: { kind: 'dunes', amp: 34, freq: 0.0036 },
-    env: { sunAz: 125, sunEl: 48, sunColor: 0xffefd2, sunI: 4.6, zenith: 0x2a74c6, horizon: 0xe9d3bb, fog: 0xe3cdb0, fogD: 0.0009, hfD: 0.003, hfFall: 0.02, hfBase: -2, cover: 0.2, cloudDark: 0.15, exposure: 1.05, bloom: 0.45, shafts: 0.08, weather: 'dust', weatherI: 0.55, wind: 0.6, envI: 1.0 },
+    env: { sunAz: 125, sunEl: 34, sunColor: 0xffc080, sunI: 4.5, zenith: 0x3a72b2, horizon: 0xf2bd88, fog: 0xe6b184, fogD: 0.00072, hfD: 0.0032, hfFall: 0.022, hfBase: -2, cover: 0.3, cloudDark: 0.22, exposure: 1.06, bloom: 0.5, shafts: 0.2, weather: 'dust', weatherI: 0.5, wind: 0.6, envI: 1.0 },
   },
   {
     ...common, id: 6, key: 'snow', name: 'Neve Eterna', sub: 'Gelo, lagos congelados e túneis de pinheiros', biome: 'snow', diff: 5,

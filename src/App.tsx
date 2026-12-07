@@ -19,7 +19,7 @@ const VEG: Record<string, string> = {
   jungle: 'Gigantes com sapopemas e cipós, palmeiras, bananeiras, samambaias, arbustos densos, cachoeiras',
   pine: 'Pinheiros de várias idades com ramos pendentes, taludes rochosos, matacões, troncos caídos',
   autumn: 'Quatro paletas de copas (amarelo, laranja, vermelho, marrom), folhas ao vento, troncos e arbustos',
-  desert: 'Arbustos secos esparsos, capim, rochas estratificadas, mesas e cânions esculpidos pelo vento',
+  desert: 'Dunas douradas, pequenas colinas rochosas, wadis secos, acácias esparsas, arbustos secos e afloramentos de arenito',
   snow: 'Pinheiros carregados de neve, túneis naturais de árvores inclinadas, arbustos nevados, lagos congelados',
   coast: 'Palmeiras ao vento, árvores tropicais, vegetação costeira, falésias e rochas de praia',
   urban: 'Ervas daninhas, árvores esparsas, galpões, fábricas, chaminés, tanques, contêineres e cercas',
@@ -225,8 +225,8 @@ function Hud({ hud, def, mapRef, onMenu, onRetry, showFinish, finish }: { hud: H
       {hud.wrongWay && <div className="pointer-events-none absolute left-1/2 top-[30%] -translate-x-1/2 animate-pulse rounded-lg bg-red-700/90 px-6 py-2 text-2xl font-black">SENTIDO ERRADO</div>}
       {hud.state === 'countdown' && <div className="pointer-events-none absolute inset-x-0 top-[28%] text-center text-9xl font-black italic drop-shadow-[0_4px_20px_rgba(0,0,0,0.9)]" style={{ fontFamily: 'Impact, sans-serif' }}>{hud.countdown > 0 ? hud.countdown : ''}</div>}
       <div className="pointer-events-none absolute right-4 top-4 text-right text-[11px] text-white/60">
-        <div>{Math.round(hud.fps)} FPS · res {(hud.res * 100).toFixed(0)}%</div>
-        <div>Câmera: {['Perseguição', 'Cinematográfica', 'Capô', 'Aérea'][hud.cam]} (C)</div>
+        <div>{Math.round(hud.fps)} FPS · res {(hud.res * 100).toFixed(0)}% · oclusão {hud.occ}</div>
+        <div>Câmera: {['Perseguição', 'Cinematográfica', 'Bodycam', 'Aérea'][hud.cam]} (C)</div>
         <div>R reposiciona · P pausa · M som</div>
       </div>
       {hud.paused && (

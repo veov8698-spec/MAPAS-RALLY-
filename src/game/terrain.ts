@@ -4,6 +4,7 @@ import type { TrackDef } from './tracks';
 import { SURF } from './tracks';
 import type { Road, RoadQ } from './road';
 import type { Relief } from './relief';
+import { STYLES } from './style';
 
 export interface Water { kind: 'stream' | 'lake' | 'ocean'; x: number; z: number; y: number; sx: number; sz: number; rot: number; r?: number }
 export interface Ground { y: number; surf: number; onRoad: boolean; bridge: boolean; ni: number }
@@ -14,7 +15,8 @@ const GN = 65, GCELL = 32, GORG = -1024;
 export class Terrain {
   readonly N = N; readonly size = SIZE; readonly half = HALF; readonly cell = CELL;
   h = new Float32Array(N * N); dist = new Float32Array(N * N).fill(1e9); ridx = new Int32Array(N * N); lat = new Float32Array(N * N);
-  ao = new Float32Array(N * N).fill(1); splat = new Float32Array(N * N * 4);
+  ao = new Float32Array(N * N).fill(1); splat = new Float32Array(N * N * 4); bk = new Float32Array(N * N);
+  bankN: Noise;
   waters: Water[] = []; lakes: { x: number; z: number; r: number; level: number }[] = [];
   seaLevel: number | null = null;
   coastBins = new Float32Array(121); guideG = new Float32Array(GN * GN);
@@ -23,7 +25,7 @@ export class Terrain {
   meanY = 0; bridgeCenters: { i: number; len: number }[] = [];
 
   constructor(public def: TrackDef, public road: Road, public rel: Relief) {
-    this.noise = new Noise(def.seed + 5); this.noise2 = new Noise(def.seed + 17);
+    this.noise = new Noise(def.seed + 5); this.noise2 = new Noise(def.seed + 17); this.bankN = new Noise(def.seed + 321);
     this.tiltAmp = Math.min(30, Math.max(12, def.relief.amp * 0.55));
     const S = road.samples;
     this.meanY = S.reduce((a, p) => a + p.y, 0) / S.length;
@@ -104,7 +106,7 @@ export class Terrain {
   }
 
   buildHeights() {
-    const S = this.road.samples, def = this.def;
+    const S = this.road.samples, def = this.def, st = STYLES[def.biome];
     const follow = def.follow > 0;
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
       const k = iz * N + ix, x = -HALF + ix * CELL, z = -HALF + iz * CELL, d = this.dist[k];
@@ -119,6 +121,18 @@ export class Terrain {
         if (p.pit > 0.01) h -= p.pit * def.pit * (1 - smooth(14, 50, d));
         if (p.tunEnv > 0.01) { const tw = p.w / 2 + def.shoulder + 3.5; h = lerp(h, Math.max(h, p.y + 7.2), p.tunEnv * (1 - smooth(tw + 14, tw + 40, d))); }
       }
+      // ── Agente 02: relevo orgânico — ondulações, rugosidade fina e ravinas de erosão (longe da pista) ──
+      const farK = smooth(8, 30, d), gK = smooth(14, 45, d);
+      h += (this.noise2.fbm(x * 0.022 + 3, z * 0.022 - 7, 3) * st.macro + this.noise.fbm(x * 0.13, z * 0.13, 2) * st.micro + this.noise.n2(x * 0.45, z * 0.45) * st.micro * 0.35) * (0.2 + 0.8 * farK);
+      let gc = 0;
+      if (st.gully > 0.05 && gK > 0) {
+        // ravinas largas e rasas, concentradas em zonas (máscara de baixa frequência) — wadis/drenagens naturais
+        const gn = Math.abs(this.noise2.n2(x * 0.0055 + 11, z * 0.0055 - 5) * 1.1 + 0.3 * this.noise.n2(x * 0.02, z * 0.02));
+        const gm = smooth(0.5, 0.68, 0.5 + 0.5 * this.noise.fbm(x * 0.0028 + 50, z * 0.0028 - 20, 2));
+        gc = (1 - smooth(0.02, 0.17, gn)) * gm * (0.5 + 0.5 * (0.5 + 0.5 * this.noise.fbm(x * 0.01, z * 0.01, 2))) * gK;
+        h -= st.gully * 1.5 * gc;
+      }
+      let bkv = gc * 0.85;
       h = this.applyLakes(x, z, h);
       h = this.applyCoast(x, z, h);
       if (p) {
@@ -128,7 +142,25 @@ export class Terrain {
         const target = p.y + p.bank * clamp(s, -tw, tw) - 0.3;
         const cs = p.bridge ? 0 : 1;
         h = lerp(h, lerp(target, h, c), cs);
+        // ── barrancos (corte) de um lado, descida (aterro) do outro + berma de terra acumulada ──
+        if (!p.bridge && !tun && p.pit < 0.05 && p.tunEnv < 0.05) {
+          const bn = this.bankN.fbm(p.s / st.bankLen, 2.7, 2) * 1.6, sd = s >= 0 ? 1 : -1;
+          const amp = Math.min(1, Math.abs(bn)), cutSide = bn >= 0 ? 1 : -1, u = Math.abs(s) - tw;
+          if (u > 0) {
+            const wob = 0.75 + 0.25 * this.noise.n2(p.s * 0.09, sd * 3.1);
+            if (sd === cutSide) {
+              h += st.bank * amp * wob * smooth(0.3, 4.2, u) * (1 - smooth(7, 16, u));
+              bkv = Math.max(bkv, amp * smooth(0.2, 1.8, u) * (1 - smooth(5, 11, u)));
+            } else {
+              h -= st.ditch * amp * wob * smooth(0.3, 5, u) * (1 - smooth(8, 22, u));
+              bkv = Math.max(bkv, 0.55 * amp * smooth(0.2, 2, u) * (1 - smooth(4, 9, u)));
+            }
+            const berm = 0.2 * (0.5 + 0.5 * this.noise.fbm(p.s * 0.08, sd * 5.5, 2)) * Math.exp(-(((u - 1.2) / 1.0) ** 2));
+            h += berm; bkv = Math.max(bkv, berm * 3);
+          }
+        }
       }
+      this.bk[k] = Math.min(1, bkv);
       this.h[k] = h;
     }
     // AO de concavidade
@@ -188,18 +220,18 @@ export class Terrain {
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
       const k = iz * N + ix, x = -HALF + ix * CELL, z = -HALF + iz * CELL;
       const sl = this.slopeAtGrid(ix, iz);
-      this.splatAt(x, z, this.h[k], sl, this.splat, k * 4);
+      this.splatAt(x, z, this.h[k], sl, this.splat, k * 4, this.bk[k]);
     }
   }
   slopeAtGrid(ix: number, iz: number) {
     const h = this.h, a = Math.max(ix - 1, 0), b = Math.min(ix + 1, N - 1), c = Math.max(iz - 1, 0), d = Math.min(iz + 1, N - 1);
     return Math.hypot(h[iz * N + b] - h[iz * N + a], h[d * N + ix] - h[c * N + ix]) / (CELL * (b - a || 1)) * 1.0;
   }
-  splatAt(x: number, z: number, h: number, sl: number, out: Float32Array, o: number) {
+  splatAt(x: number, z: number, h: number, sl: number, out: Float32Array, o: number, bk = 0) {
     const g = this.def.ground;
     const wr = clamp(smooth(g.rockS[0], g.rockS[1], sl + 0.05 * this.noise2.n2(x * 0.08, z * 0.08)));
     const n1 = 0.5 + 0.5 * this.noise.fbm(x * g.l1.f, z * g.l1.f, 3);
-    const w1 = smooth(g.l1.thr - 0.07, g.l1.thr + 0.07, n1);
+    const w1 = Math.max(smooth(g.l1.thr - 0.07, g.l1.thr + 0.07, n1), bk);
     let w3 = 0;
     if (g.l3.mode === 'noise') w3 = smooth(g.l3.a, g.l3.b, 0.5 + 0.5 * this.noise2.fbm(x * 0.012 + 9, z * 0.012, 3));
     else if (g.l3.mode === 'low') w3 = 1 - smooth(g.l3.a, g.l3.b, h + 1.5 * this.noise.n2(x * 0.05, z * 0.05));

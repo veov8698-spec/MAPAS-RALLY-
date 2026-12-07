@@ -19,11 +19,12 @@ import type { CarModel } from './vehicle';
 import { FX, Ambient } from './particles';
 import { mulberry32, clamp, lerp } from './noise';
 import { disposePBR, preloadPBR } from './textures';
+import { STYLES } from './style';
 
 export interface Hud {
   speed: number; gear: number; rpm: number; time: number; state: 'loading' | 'countdown' | 'racing' | 'finished'; countdown: number;
   cp: number; cpTotal: number; splits: number[]; progress: number; corner: { dir: number; sev: number; dist: number } | null; surface: string;
-  mapX: number; mapY: number; heading: number; msg: string; msgT: number; best: number | null; cam: number; fps: number; newBest: boolean; wrongWay: boolean; paused: boolean; slip: number; res: number;
+  mapX: number; mapY: number; heading: number; msg: string; msgT: number; best: number | null; cam: number; fps: number; newBest: boolean; wrongWay: boolean; paused: boolean; slip: number; res: number; occ: string;
 }
 export interface QualityCfg { pr: number; shadow: number; veg: number; msaa: number }
 export const QUALITY: Record<string, QualityCfg> = {
@@ -105,7 +106,7 @@ export class Game {
   trails: Trails[] = []; audio = new AudioSys(); grade!: ShaderPass; bloom!: UnrealBloomPass;
   hud: Hud; keys: Record<string, boolean> = {}; raf = 0; last = 0; acc = 0; disposed = false; waterBases: THREE.Vector3[] = [];
   state: Hud['state'] = 'loading'; raceT = 0; cdT = 0; cpIdx = 0; splits: number[] = []; lastCpI = 12; progI = 0; mapPts: number[][] = []; mapMin = [0, 0]; mapScale = 1;
-  camMode = 0; camPos = new THREE.Vector3(); camYaw = 0; camInit = false; shake = 0; paused = false; resetT = 0; offRoadT = 0; msgTimer = 0; fpsAcc = 0; fpsN = 0; dynT = 0; pr = 1;
+  cam = { t: 0, kick: 0, kickV: 0, roll: 0, lead: 0, pitch: 0, was: true }; camMode = 0; camPos = new THREE.Vector3(); camYaw = 0; camInit = false; shake = 0; paused = false; resetT = 0; offRoadT = 0; msgTimer = 0; fpsAcc = 0; fpsN = 0; dynT = 0; pr = 1;
   inp = { throttle: 0, brake: 0, steer: 0, hand: 0 }; steerIn = 0; prevF = 0; accelF = 0; dirt = 0; finishT = 0; onFinish?: (t: number, best: boolean) => void;
   private tmp = { y: 0, surf: 1, onRoad: true, bridge: false, ni: 0 }; private _dm = new THREE.Matrix4(); private _q = new THREE.Quaternion();
   private keyDown = (e: KeyboardEvent) => {
@@ -124,7 +125,7 @@ export class Game {
   constructor(public canvas: HTMLCanvasElement, public trackIndex: number, quality: string, public progress: (p: number, msg: string) => void) {
     this.def = TRACKS[trackIndex]; this.q = QUALITY[quality] ?? QUALITY.med;
     this.camera = new THREE.PerspectiveCamera(62, 1.6, 0.35, 12000);
-    this.hud = { speed: 0, gear: 1, rpm: 0.2, time: 0, state: 'loading', countdown: 3, cp: 0, cpTotal: 4, splits: [], progress: 0, corner: null, surface: '', mapX: 0, mapY: 0, heading: 0, msg: '', msgT: 0, best: null, cam: 0, fps: 60, newBest: false, wrongWay: false, paused: false, slip: 0, res: 1 };
+    this.hud = { speed: 0, gear: 1, rpm: 0.2, time: 0, state: 'loading', countdown: 3, cp: 0, cpTotal: 4, splits: [], progress: 0, corner: null, surface: '', mapX: 0, mapY: 0, heading: 0, msg: '', msgT: 0, best: null, cam: 0, fps: 60, newBest: false, wrongWay: false, paused: false, slip: 0, res: 1, occ: '0/0' };
   }
 
   private async yieldUI(p: number, msg: string) { this.progress(p, msg); await new Promise((r) => setTimeout(r, 30)); }
@@ -145,7 +146,7 @@ export class Game {
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), e.bloom, 0.65, 0.92); this.composer.addPass(this.bloom);
-    this.grade = new ShaderPass(GRADE); this.grade.uniforms.uExposure.value = e.exposure; this.grade.uniforms.uShafts.value = e.shafts; this.composer.addPass(this.grade);
+    this.grade = new ShaderPass(GRADE); const sty = STYLES[def.biome]; this.grade.uniforms.uSat.value = sty.sat; this.grade.uniforms.uWarm.value.set(sty.warm[0], sty.warm[1], sty.warm[2]); this.grade.uniforms.uExposure.value = e.exposure; this.grade.uniforms.uShafts.value = e.shafts; this.composer.addPass(this.grade);
     this.resize();
     await this.yieldUI(22, 'Agente 02 · Carregando texturas PBR fotográficas (albedo, normal, rugosidade, AO e altura)');
     const bioMats: Record<string, string[]> = {
@@ -170,9 +171,9 @@ export class Game {
     });
     if (this.disposed) return;
     const wetCol = { mudForest: 0x2a1d12, jungle: 0x4a2216, pine: 0x30343a, autumn: 0x2e2012, desert: 0x6a4a28, snow: 0x7a8a98, coast: 0x3a2a1c, urban: 0x0d0f12 }[def.biome];
-    const gMat = makeSplatMaterial(def.ground.layers, { tile: def.ground.scale, wet: def.ground.wet, puddle: def.ground.wet > 0.3 ? 0.5 : 0, wetColor: wetCol, envI: e.envI });
+    const gMat = makeSplatMaterial(def.ground.layers, { tile: def.ground.scale, wet: def.ground.wet, puddle: def.ground.wet > 0.3 ? 0.5 : 0, wetColor: wetCol, envI: e.envI, tint: sty.groundTint });
     await this.yieldUI(39, 'Agente 02 · Aplicando materiais da estrada e superfícies');
-    const rMat = makeSplatMaterial(def.road.layers, { road: true, tile: def.road.scale, rut: def.road.rut, wet: def.road.wet, puddle: def.road.wet, wetColor: wetCol, envI: e.envI });
+    const rMat = makeSplatMaterial(def.road.layers, { road: true, tile: def.road.scale, rut: def.road.rut, wet: def.road.wet, puddle: def.road.wet, wetColor: wetCol, envI: e.envI, tint: sty.roadTint });
     rMat.polygonOffset = true; rMat.polygonOffsetFactor = -2; rMat.polygonOffsetUnits = -2;
     await this.yieldUI(44, 'Agente 04 · Céu volumétrico, iluminação solar e atmosfera');
     this.sky = new Sky(def); this.scene.add(this.sky.mesh, this.sky.sun, this.sky.sun.target, this.sky.hemi);
@@ -388,35 +389,58 @@ export class Game {
     this.camYaw += dy * (1 - Math.exp(-5 * dt));
     const cf = V3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
     let desired = V3(), look = V3(), fov = 60 + Math.min(1, spd / 60) * 20;
-    const mode = this.camMode;
+    const mode = this.camMode, c = this.cam;
     const t = this.cdT;
     const intro = this.state === 'countdown' ? clamp(1 - t / 3.3, 0, 1) : 0;
+    // ── câmera dinâmica: pouso/impacto (mola amortecida), rolagem em curvas, olhar antecipado, pitch por aceleração ──
+    const gain = [0.55, 0.45, 1, 0.12][mode] ?? 0.5;
+    c.t += dt;
+    if (!c.was && car.grounded) c.kickV -= Math.min(5, 1.2 + car.impact * 1.1);   // aterrissagem: afunda e volta
+    if (c.was && !car.grounded) c.kickV += 0.8;                                    // decolagem: leve elevação
+    c.was = car.grounded;
+    c.kickV += (-95 * c.kick - 11 * c.kickV) * dt; c.kick = clamp(c.kick + c.kickV * dt, -0.32, 0.18);
+    const lat = car.yawRate * spd, ek = (r: number) => 1 - Math.exp(-r * dt);
+    c.roll += (clamp(-lat * 0.0021, -0.05, 0.05) - c.roll) * ek(5);
+    c.lead += (clamp(car.yawRate * 1.6, -2.6, 2.6) - c.lead) * ek(3);
+    c.pitch += (clamp(this.accelF * 0.0012, -0.025, 0.025) - c.pitch) * ek(4);
+    const lftV = V3().crossVectors(up, fwd).normalize();
     if (mode === 0 || mode === 1) {
-      const dist = (mode === 0 ? 7.2 : 12) + spd * 0.025, hgt = (mode === 0 ? 2.5 : 4.4) + spd * 0.006;
+      const dist = (mode === 0 ? 6.6 : 11) + spd * 0.03, hgt = (mode === 0 ? 2.15 : 4) + spd * 0.005;
       const a = intro * intro * 2.4; const cx = Math.cos(a), sx = Math.sin(a);
       const bx = -cf.x * dist, bz = -cf.z * dist;
       desired.set(car.pos.x + bx * cx - bz * sx, car.pos.y + hgt + intro * 3, car.pos.z + bx * sx + bz * cx);
-      look.copy(car.pos).addScaledVector(cf, 5 + spd * 0.08); look.y += 1.0;
+      look.copy(car.pos).addScaledVector(cf, 7 + spd * 0.12).addScaledVector(lftV, c.lead * (1 - intro)); look.y += 1.25;
     } else if (mode === 2) {
-      desired.copy(car.pos).addScaledVector(up, 0.78).addScaledVector(fwd, 0.55); look.copy(car.pos).addScaledVector(fwd, 18).addScaledVector(up, 0.5); fov += 6;
+      // bodycam: preso ao chassi, segue a atitude do carro (pitch/roll parciais) com horizonte levemente estabilizado
+      const fb = V3().copy(fwd).addScaledVector(up, -fwd.dot(up)).normalize().lerp(fwd, 0.35).normalize();
+      desired.copy(car.pos).addScaledVector(up, 0.8).addScaledVector(fwd, 0.5);
+      look.copy(desired).addScaledVector(fb, 30).addScaledVector(lftV, c.lead * 1.6); fov += 8;
     } else {
       desired.set(car.pos.x - cf.x * 14, car.pos.y + 15, car.pos.z - cf.z * 14); look.copy(car.pos).addScaledVector(cf, 4); fov = 52 + Math.min(1, spd / 60) * 12;
     }
-    const k = this.camInit && mode !== 2 ? 1 - Math.exp(-(mode === 3 ? 4 : 9) * dt) : 1;
+    const k = this.camInit && mode !== 2 ? 1 - Math.exp(-(mode === 3 ? 4 : 10) * dt) : 1;
     if (this.camPos.lengthSq() === 0 || !isFinite(this.camPos.x)) this.camPos.copy(desired);
     this.camPos.lerp(desired, mode === 2 ? 1 : k);
     // evita atravessar o terreno
     const gy = this.terrain.ground(this.camPos.x, this.camPos.z, this.tmp).y; if (this.camPos.y < gy + 0.8) this.camPos.y = gy + 0.8;
     cam.position.copy(this.camPos);
-    const sh = this.shake * 0.25 + (car.grounded ? spd * 0.0007 * (car.onRoad ? 1 : 2.4) : 0);
-    cam.position.x += (Math.random() - 0.5) * sh; cam.position.y += (Math.random() - 0.5) * sh; cam.position.z += (Math.random() - 0.5) * sh;
-    cam.up.set(0, 1, 0); cam.lookAt(look);
-    if (mode === 2) cam.rotateZ(-car.yawRate * 0.02 + this.model.body.rotation.z * 0.5);
+    // vibração suave (ruído de baixa/média frequência, nunca ruído branco) proporcional à velocidade e à superfície
+    const sn = (x: number, s: number) => Math.sin(x + s) * 0.5 + Math.sin(x * 2.17 + s * 1.7) * 0.3 + Math.sin(x * 4.03 + s * 2.3) * 0.2;
+    const ROUGH = [0.9, 0.9, 1.25, 0.6, 0.5, 0.2, 0.3, 1.0, 0.8, 1.3, 0.3];
+    const rough = (ROUGH[car.surface] ?? 1) * (car.onRoad ? 1 : 1.7) * (car.grounded ? 1 : 0.15);
+    const va = (0.004 + spd * 0.00035) * rough * gain, vt = c.t, ik = this.shake * 0.05 * gain;
+    cam.position.y += c.kick * gain * (mode === 2 ? 1 : 0.7) + va * sn(vt * 41, 1.3) + ik * sn(vt * 63, 2.1);
+    cam.position.x += va * 0.6 * sn(vt * 33, 7.1) + ik * sn(vt * 57, 5.2); cam.position.z += va * 0.4 * sn(vt * 27, 3.3);
+    cam.up.set(0, 1, 0); if (mode === 2) cam.up.copy(up).lerp(V3(0, 1, 0), 0.7).normalize();
+    cam.lookAt(look);
+    cam.rotateZ(c.roll * [0.7, 0.55, 1, 0][mode] + va * 0.12 * sn(vt * 37, 5));
+    cam.rotateX((c.pitch + c.kick * 0.1) * gain + va * 0.05 * sn(vt * 45, 9));
     cam.fov += (fov - cam.fov) * (1 - Math.exp(-4 * dt)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     this.model.group.visible = mode !== 2;
     // céu, sombras, folhagem e água
     this.sky.update(cam, car.pos, this.q.shadow);
     this.veg.update(cam.position); this.water.update(cam.position);
+    if ((this.cam.t * 4 | 0) !== ((this.cam.t - dt) * 4 | 0)) { const o = this.veg.stats(); this.hud.occ = `${o.hidden}/${o.shown + o.hidden}`; }
     // uniformes pós-processamento
     const sd = this.sky.sunDir; const sp = V3().copy(cam.position).addScaledVector(sd, 1000).project(cam);
     const camF = V3(); cam.getWorldDirection(camF); const vis = clamp(camF.dot(sd) * 2.5, 0, 1);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Noise, clamp, lerp, smooth } from './noise';
 import type { TrackDef } from './tracks';
+import { STYLES } from './style';
 
 export interface Sample {
   x: number; y: number; z: number; baseY: number; tx: number; tz: number; rx: number; rz: number;
@@ -116,12 +117,25 @@ export function buildRoad(def: TrackDef, reliefFn?: (x: number, z: number) => nu
     });
   }
   road.length = (m - 1) * ds; total = road.length;
+  // ── Agente 02: largura orgânica (trechos largos e estreitos), mantendo o traçado central ──
+  const st = STYLES[def.biome];
+  const wn = new Noise(def.seed + 404);
+  const endFade = (j: number) => Math.min(1, (j * ds) / 70, ((m - 1 - j) * ds) / 70);
+  for (let j = 0; j < m; j++) {
+    const nv = 0.62 * wn.fbm(j * 0.03, 3.1, 3) + 0.38 * wn.n2(j * 0.09, 9.7);
+    S[j].w = def.width * (1 + st.widthVar * clamp(nv * 1.7, -1, 1) * endFade(j));
+  }
   // relevo seguido (dunas) + limitador de rampa
   if (def.follow > 0 && reliefFn) {
     let rs: Float32Array = new Float32Array(m);
     for (let j = 0; j < m; j++) rs[j] = reliefFn(S[j].x, S[j].z);
     rs = boxSmooth(rs, 14, 3);
     for (let j = 0; j < m; j++) S[j].y = S[j].baseY + def.follow * rs[j];
+  }
+  // ondulação suave do leito (pequenas elevações e depressões) — respeita o limitador de rampa abaixo
+  for (let j = 0; j < m; j++) {
+    const u = 0.6 * wn.fbm(j / st.undulLen, 20.1, 2) + 0.4 * wn.n2(j / (st.undulLen * 0.35), 40.3);
+    S[j].y += st.undul * u * 1.6 * endFade(j);
   }
   const mx = def.maxGrade * ds;
   let lim = 0;
@@ -219,6 +233,7 @@ export function buildRoadGeometry(road: Road): THREE.BufferGeometry {
   const def = road.def, S = road.samples;
   const NJ = 15;
   const noise = new Noise(def.seed + 99);
+  const st = STYLES[def.biome];
   const pos: number[] = [], nor: number[] = [], spl: number[] = [], rd: number[] = [], idx: number[] = [];
   const offs: number[] = [];
   for (let j = 0; j < NJ; j++) offs.push((j / (NJ - 1)) * 2 - 1);
@@ -229,7 +244,10 @@ export function buildRoadGeometry(road: Road): THREE.BufferGeometry {
       const y = road.surfaceY(p, s) + 0.012;
       pos.push(p.x + p.rx * s, y, p.z + p.rz * s);
       nor.push(0, 1, 0);
-      let e = smooth(p.w * 0.36, H, Math.abs(s)) + 0.22 * noise.n2(i * 0.11, s * 0.45);
+      const as = Math.abs(s), side = s > 0 ? 1 : 0;
+      const pn = Math.max(0, noise.fbm(i * 0.045 + side * 57, 4.2, 3)); // trechos onde a margem invade a pista
+      const inner = p.w * (0.36 - 0.1 * st.invade * pn);
+      let e = smooth(inner, H * (1 - 0.16 * st.invade * pn), as) + st.edgeNoise * noise.n2(i * 0.13 + side * 9, s * 0.5) + 0.14 * noise.n2(i * 0.5, s * 1.7);
       e = clamp(e * 1.05, 0, 1);
       const n2 = 0.5 + 0.5 * noise.fbm(i * 0.05 + 11, s * 0.2, 2);
       const mixv = clamp(0.5 + (n2 - 0.5) * 1.8, 0, 1);

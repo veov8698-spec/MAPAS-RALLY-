@@ -59,7 +59,7 @@ export function installFog(hd: number, hf: number, base: number) {
 const SPLAT_FRAG_PARS = /* glsl */ `
 ${GLSL_COMMON}
 uniform sampler2D uA0,uA1,uA2,uA3,uN0,uN1,uN2,uN3;
-uniform vec4 uTile; uniform vec3 uWetCol; uniform float uWet; uniform float uRut; uniform float uPuddle; uniform float uCloudShadow;
+uniform vec3 uTint; uniform vec4 uTile; uniform vec3 uWetCol; uniform float uWet; uniform float uRut; uniform float uPuddle; uniform float uCloudShadow;
 varying vec4 vSplat; varying vec2 vRoad; varying vec3 vWPos;
 vec3 gNTS; float gRough; float gH; float gPud;
 vec4 sA(sampler2D t, vec2 p, float s){ vec4 a=texture2D(t,p*s); vec4 b=texture2D(t,vec2(p.y,-p.x)*s*0.173+vec2(0.37,0.71)); return mix(a,b,0.34); }
@@ -88,6 +88,10 @@ gNTS=(n0.rgb*ww.x+n1.rgb*ww.y+n2.rgb*ww.z+n3.rgb*ww.w)*2.0-1.0;
 gH=dot(hs,ww);
 float macro=fbm3(wp*0.011);
 alb*=0.8+0.4*macro;
+float macro2=fbm3(wp*0.0035+31.0);
+alb*=mix(vec3(0.94,0.97,0.9),vec3(1.07,1.02,0.9),macro2);
+alb*=0.9+0.2*fbm3(wp*0.05+5.0);
+alb*=uTint;
 float rutH=0.0; float pud=0.0; float rutM=0.0;
 #ifdef ROAD
  float rs=vRoad.x, rt=vRoad.y;
@@ -118,7 +122,7 @@ alb*=1.0-uCloudShadow*cloudDensity(cloudWP.xz);
 diffuseColor.rgb=alb;
 `;
 
-export interface SplatOpts { road?: boolean; tile: number[]; rut?: number; wet?: number; puddle?: number; wetColor?: number; envI?: number }
+export interface SplatOpts { road?: boolean; tile: number[]; rut?: number; wet?: number; puddle?: number; wetColor?: number; envI?: number; tint?: number }
 
 export function makeSplatMaterial(layers: string[], o: SplatOpts) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: o.envI ?? 1 });
@@ -127,7 +131,7 @@ export function makeSplatMaterial(layers: string[], o: SplatOpts) {
     Object.assign(sh.uniforms, {
       uA0: { value: p[0].albedo }, uA1: { value: p[1].albedo }, uA2: { value: p[2].albedo }, uA3: { value: p[3].albedo },
       uN0: { value: p[0].normal }, uN1: { value: p[1].normal }, uN2: { value: p[2].normal }, uN3: { value: p[3].normal },
-      uTile: { value: new THREE.Vector4(...o.tile.map((t) => 1 / t)) },
+      uTile: { value: new THREE.Vector4(...o.tile.map((t) => 1 / t)) }, uTint: { value: new THREE.Color(o.tint ?? 0xffffff) },
       uWetCol: { value: new THREE.Color(o.wetColor ?? 0x2a1d12) }, uWet: { value: o.wet ?? 0 }, uRut: { value: o.rut ?? 0 }, uPuddle: { value: o.puddle ?? 0 },
       uTime: G.uTime, uSunDir: G.uSunDir, uCover: G.uCover, uWindDir: G.uWindDir, uCloudShadow: G.uCloudShadow,
     });
