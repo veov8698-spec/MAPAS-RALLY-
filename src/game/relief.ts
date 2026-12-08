@@ -79,24 +79,24 @@ export function makeRelief(def: TrackDef): Relief {
       break;
     }
     case 'mountain':
-      relief = (x, z) => A * (N.ridged(x * f, z * f, 6) * 1.5 - 0.7) + A * 0.25 * N.fbm(x * f * 4, z * f * 4, 3);
-      rim = defaultRim(N, 700);
+      relief = (x, z) => A * (N.ridged(x * f, z * f, 5) * 1.1 - 0.5) + A * 0.2 * N.fbm(x * f * 4, z * f * 4, 3);
+      rim = defaultRim(N, 105);
       break;
     case 'snowy':
-      relief = (x, z) => A * (0.8 * N.ridged(x * f, z * f, 5) + 0.45 * N.fbm(x * f * 1.3 + 9, z * f * 1.3, 4) - 0.55);
-      rim = defaultRim(N, 650);
+      relief = (x, z) => A * (0.65 * N.ridged(x * f, z * f, 4) + 0.4 * N.fbm(x * f * 1.3 + 9, z * f * 1.3, 4) - 0.45);
+      rim = defaultRim(N, 95);
       break;
     case 'flat':
       relief = (x, z) => A * N.fbm(x * f, z * f, 4);
-      rim = defaultRim(N, 90);
+      rim = defaultRim(N, 16);
       break;
     case 'coast':
       relief = hillsFn(N, A, f, st.ridge);
-      rim = defaultRim(N, 420);
+      rim = defaultRim(N, 55);
       break;
     default:
       relief = hillsFn(N, A, f, st.ridge);
-      rim = defaultRim(N, 320);
+      rim = defaultRim(N, 32);
   }
   return { relief, rim };
 }

@@ -28,9 +28,9 @@ export interface Hud {
 }
 export interface QualityCfg { pr: number; shadow: number; veg: number; msaa: number }
 export const QUALITY: Record<string, QualityCfg> = {
-  low: { pr: 0.75, shadow: 1024, veg: 0.4, msaa: 0 },
-  med: { pr: 1, shadow: 2048, veg: 0.7, msaa: 0 },
-  high: { pr: 1.5, shadow: 4096, veg: 1, msaa: 4 },
+  low: { pr: 0.85, shadow: 512, veg: 0.45, msaa: 0 },
+  med: { pr: 1, shadow: 1024, veg: 0.6, msaa: 0 },
+  high: { pr: 1.25, shadow: 1536, veg: 0.85, msaa: 0 },
 };
 
 const GRADE = {
@@ -42,16 +42,21 @@ vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){
   vec2 uv=vUv; vec2 c=uv-0.5;
-  vec3 col=vec3(0.0);
-  float rs=uSpeed*0.035; // desfoque radial de velocidade
+  vec3 col;
+  float rs=uSpeed*0.032; // desfoque radial de velocidade
   float rr=dot(c,c);
-  for(int i=0;i<6;i++){ float k=float(i)/5.0; col+=texture2D(tDiffuse, uv-c*rs*k*rr*4.0).rgb; }
-  col/=6.0;
-  if(uShafts>0.001){
-    vec2 d=(uSun-uv); float len=length(d); vec2 stp=d/20.0*0.9; vec2 p=uv+stp*hash(uv*1713.0+uTime); float acc=0.0; float w=1.0;
-    for(int i=0;i<20;i++){ p+=stp; vec3 s=texture2D(tDiffuse,p).rgb; float l=smoothstep(2.0,12.0,min(lum(s),14.0)); acc+=l*w; w*=0.93; }
+  if(rs*rr>0.0005){
+    col=vec3(0.0);
+    for(int i=0;i<4;i++){ float k=float(i)/3.0; col+=texture2D(tDiffuse, uv-c*rs*k*rr*4.0).rgb; }
+    col*=0.25;
+  } else {
+    col=texture2D(tDiffuse, uv).rgb;
+  }
+  if(uShafts>0.01){
+    vec2 d=(uSun-uv); float len=length(d); vec2 stp=d/10.0*0.9; vec2 p=uv+stp*hash(uv*1713.0+uTime); float acc=0.0; float w=1.0;
+    for(int i=0;i<10;i++){ p+=stp; vec3 s=texture2D(tDiffuse,p).rgb; float l=smoothstep(2.0,12.0,min(lum(s),14.0)); acc+=l*w; w*=0.87; }
     float vis=smoothstep(1.3,0.0,len);
-    col+=vec3(1.0,0.86,0.62)*acc*0.016*uShafts*(0.35+vis);
+    col+=vec3(1.0,0.86,0.62)*acc*0.028*uShafts*(0.35+vis);
   }
   col*=uExposure*uWarm;
   col=aces(col);
@@ -108,7 +113,7 @@ export class Game {
   state: Hud['state'] = 'loading'; raceT = 0; cdT = 0; cpIdx = 0; splits: number[] = []; lastCpI = 12; progI = 0; mapPts: number[][] = []; mapMin = [0, 0]; mapScale = 1;
   cam = { t: 0, kick: 0, kickV: 0, roll: 0, lead: 0, pitch: 0, was: true }; camMode = 0; camPos = new THREE.Vector3(); camYaw = 0; camInit = false; shake = 0; paused = false; resetT = 0; offRoadT = 0; msgTimer = 0; fpsAcc = 0; fpsN = 0; dynT = 0; pr = 1;
   inp = { throttle: 0, brake: 0, steer: 0, hand: 0 }; steerIn = 0; prevF = 0; accelF = 0; dirt = 0; finishT = 0; onFinish?: (t: number, best: boolean) => void;
-  private tmp = { y: 0, surf: 1, onRoad: true, bridge: false, ni: 0 }; private _dm = new THREE.Matrix4(); private _q = new THREE.Quaternion();
+  private tmp = { y: 0, surf: 1, onRoad: true, bridge: false, ni: 0 }; private _dm = new THREE.Matrix4(); private _q = new THREE.Quaternion(); private _frustum = new THREE.Frustum(); private _proj = new THREE.Matrix4();
   private keyDown = (e: KeyboardEvent) => {
     this.keys[e.code] = true;
     if (e.code === 'KeyR') this.reset(); if (e.code === 'KeyC') { this.camMode = (this.camMode + 1) % 4; } if (e.code === 'KeyM') this.audio.muted = !this.audio.muted;
@@ -122,7 +127,7 @@ export class Game {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.grade.uniforms.uAspect.value = w / h;
   };
 
-  constructor(public canvas: HTMLCanvasElement, public trackIndex: number, quality: string, public progress: (p: number, msg: string) => void) {
+  constructor(public canvas: HTMLCanvasElement, public trackIndex: number, public quality: string, public progress: (p: number, msg: string) => void) {
     this.def = TRACKS[trackIndex]; this.q = QUALITY[quality] ?? QUALITY.med;
     this.camera = new THREE.PerspectiveCamera(62, 1.6, 0.35, 12000);
     this.hud = { speed: 0, gear: 1, rpm: 0.2, time: 0, state: 'loading', countdown: 3, cp: 0, cpTotal: 4, splits: [], progress: 0, corner: null, surface: '', mapX: 0, mapY: 0, heading: 0, msg: '', msgT: 0, best: null, cam: 0, fps: 60, newBest: false, wrongWay: false, paused: false, slip: 0, res: 1, occ: '0/0' };
@@ -145,7 +150,9 @@ export class Game {
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.q.msaa });
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), e.bloom, 0.65, 0.92); this.composer.addPass(this.bloom);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(128, 128), e.bloom * 0.42, 0.5, 1.45);
+    this.bloom.enabled = this.quality === 'high' && e.bloom > 0.05;
+    this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GRADE); const sty = STYLES[def.biome]; this.grade.uniforms.uSat.value = sty.sat; this.grade.uniforms.uWarm.value.set(sty.warm[0], sty.warm[1], sty.warm[2]); this.grade.uniforms.uExposure.value = e.exposure; this.grade.uniforms.uShafts.value = e.shafts; this.composer.addPass(this.grade);
     this.resize();
     await this.yieldUI(22, 'Agente 02 · Carregando texturas PBR fotográficas (albedo, normal, rugosidade, AO e altura)');
@@ -165,7 +172,7 @@ export class Game {
       'concrete', 'metal', 'rubber', 'straw', 'wood', 'woodOld', 'rock',
       ...(bioMats[def.biome] ?? []),
     ];
-    const texSize = this.q.pr >= 1.2 ? 1024 : this.q.pr >= 0.9 ? 768 : 512;
+    const texSize = this.q.pr >= 0.9 ? 1024 : 512;
     await preloadPBR(neededTextures, texSize, (done, total, name) => {
       if (!this.disposed) this.progress(22 + Math.round((done / Math.max(total, 1)) * 16), `Agente 02 · Textura PBR ${done}/${total} (${name})`);
     });
@@ -240,9 +247,9 @@ export class Game {
     this.fpsAcc += dt; this.fpsN++;
     if (this.fpsAcc > 1) {
       const fps = this.fpsN / this.fpsAcc; this.hud.fps = fps; this.fpsAcc = 0; this.fpsN = 0;
-      if (!this.paused) {
-        if (fps < 26 && this.pr > 0.55) { this.pr = Math.max(0.55, this.pr - 0.12); this.resize(); }
-        else if (fps > 58 && this.pr < Math.min(window.devicePixelRatio || 1, this.q.pr) - 0.01) { this.pr = Math.min(this.pr + 0.06, this.q.pr); this.resize(); }
+      if (!this.paused && this.cdT > 2.2) {
+        if (fps < 22 && this.pr > 0.78) { this.pr = Math.max(0.78, this.pr - 0.06); this.resize(); }
+        else if (fps > 38 && this.pr < Math.min(window.devicePixelRatio || 1, this.q.pr) - 0.01) { this.pr = Math.min(this.pr + 0.06, this.q.pr); this.resize(); }
         this.hud.res = this.pr;
       }
     }
@@ -424,11 +431,11 @@ export class Game {
     c.pitch += (clamp(this.accelF * 0.0012, -0.025, 0.025) - c.pitch) * ek(4);
     const lftV = V3().crossVectors(up, fwd).normalize();
     if (mode === 0 || mode === 1) {
-      const dist = (mode === 0 ? 6.6 : 11) + spd * 0.03, hgt = (mode === 0 ? 2.15 : 4) + spd * 0.005;
+      const dist = (mode === 0 ? 7.4 : 11.2) + spd * 0.03, hgt = (mode === 0 ? 2.85 : 4.2) + spd * 0.005;
       const a = intro * intro * 2.4; const cx = Math.cos(a), sx = Math.sin(a);
       const bx = -cf.x * dist, bz = -cf.z * dist;
       desired.set(car.pos.x + bx * cx - bz * sx, car.pos.y + hgt + intro * 3, car.pos.z + bx * sx + bz * cx);
-      look.copy(car.pos).addScaledVector(cf, 7 + spd * 0.12).addScaledVector(lftV, c.lead * (1 - intro)); look.y += 1.25;
+      look.copy(car.pos).addScaledVector(cf, 9 + spd * 0.12).addScaledVector(lftV, c.lead * (1 - intro)); look.y += 1.55;
     } else if (mode === 2) {
       // bodycam: preso ao chassi, segue a atitude do carro (pitch/roll parciais) com horizonte levemente estabilizado
       const fb = V3().copy(fwd).addScaledVector(up, -fwd.dot(up)).normalize().lerp(fwd, 0.35).normalize();
@@ -455,10 +462,12 @@ export class Game {
     cam.rotateZ(c.roll * [0.7, 0.55, 1, 0][mode] + va * 0.12 * sn(vt * 37, 5));
     cam.rotateX((c.pitch + c.kick * 0.1) * gain + va * 0.05 * sn(vt * 45, 9));
     cam.fov += (fov - cam.fov) * (1 - Math.exp(-4 * dt)); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    this._proj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this._frustum.setFromProjectionMatrix(this._proj);
     this.model.group.visible = mode !== 2;
     // céu, sombras, folhagem e água
     this.sky.update(cam, car.pos, this.q.shadow);
-    this.veg.update(cam.position); this.water.update(cam.position);
+    this.veg.update(cam.position, this._frustum); this.water.update(cam.position);
     if ((this.cam.t * 4 | 0) !== ((this.cam.t - dt) * 4 | 0)) { const o = this.veg.stats(); this.hud.occ = `${o.hidden}/${o.shown + o.hidden}`; }
     // uniformes pós-processamento
     const sd = this.sky.sunDir; const sp = V3().copy(cam.position).addScaledVector(sd, 1000).project(cam);

@@ -280,39 +280,51 @@ export class Terrain {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
       g.setAttribute('aSplat', new THREE.BufferAttribute(spl, 4)); g.setAttribute('aRoad', new THREE.BufferAttribute(rd, 2));
       g.setIndex(ib);
+      g.computeBoundingSphere(); g.computeBoundingBox();
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = false; grp.add(m);
     }
-    // cenário distante (montanhas / horizonte)
-    const FC = 48, FN = 244, FH = (FN * FC) / 2;
+    // cenário distante (montanhas / horizonte) em 4 quadrantes com frustum culling
+    const FC = 84, FN = 136, FH = (FN * FC) / 2;
     const fh = new Float32Array((FN + 1) * (FN + 1));
-    const pos = new Float32Array(fh.length * 3), nor = new Float32Array(fh.length * 3), spl = new Float32Array(fh.length * 4), rd = new Float32Array(fh.length * 2).fill(1);
+    const FV = FN + 1, FQ = FN / 2, QV = FQ + 1;
     for (let iz = 0; iz <= FN; iz++) for (let ix = 0; ix <= FN; ix++) {
       const x = -FH + ix * FC, z = -FH + iz * FC;
       let hh = this.guide(x, z) + this.rel.relief(x, z) + this.rel.rim(x, z);
       hh = this.applyCoast(x, z, hh);
       const q = Math.max(Math.abs(x), Math.abs(z)); hh -= 3.5 * (1 - smooth(650, 820, q));
-      fh[iz * (FN + 1) + ix] = hh;
+      fh[iz * FV + ix] = hh;
     }
-    const FV = FN + 1;
+    const gNor = new Float32Array(fh.length * 3), gSpl = new Float32Array(fh.length * 4);
     for (let iz = 0; iz <= FN; iz++) for (let ix = 0; ix <= FN; ix++) {
       const v = iz * FV + ix, x = -FH + ix * FC, z = -FH + iz * FC;
-      pos[v * 3] = x; pos[v * 3 + 1] = fh[v]; pos[v * 3 + 2] = z;
       const a = fh[iz * FV + Math.max(ix - 1, 0)], b = fh[iz * FV + Math.min(ix + 1, FN)], c = fh[Math.max(iz - 1, 0) * FV + ix], d = fh[Math.min(iz + 1, FN) * FV + ix];
       const nx = (a - b) / (2 * FC), nz = (c - d) / (2 * FC), l = Math.hypot(nx, 1, nz);
-      nor[v * 3] = nx / l; nor[v * 3 + 1] = 1 / l; nor[v * 3 + 2] = nz / l;
-      this.splatAt(x, z, fh[v], Math.hypot(nx, nz) / l * 1.15, spl, v * 4);
+      gNor[v * 3] = nx / l; gNor[v * 3 + 1] = 1 / l; gNor[v * 3 + 2] = nz / l;
+      this.splatAt(x, z, fh[v], Math.hypot(nx, nz) / l * 1.15, gSpl, v * 4);
     }
-    const fi: number[] = [];
-    for (let iz = 0; iz < FN; iz++) for (let ix = 0; ix < FN; ix++) {
-      const cx = -FH + (ix + 0.5) * FC, cz = -FH + (iz + 0.5) * FC;
-      if (Math.abs(cx) < HALF - 2 && Math.abs(cz) < HALF - 2) continue;
-      const a = iz * FV + ix, b = a + 1, c = a + FV, d = c + 1; fi.push(a, c, b, b, c, d);
+    for (let qz = 0; qz < 2; qz++) for (let qx = 0; qx < 2; qx++) {
+      const pos = new Float32Array(QV * QV * 3), nor = new Float32Array(QV * QV * 3), spl = new Float32Array(QV * QV * 4), rd = new Float32Array(QV * QV * 2).fill(1);
+      for (let z = 0; z < QV; z++) for (let x = 0; x < QV; x++) {
+        const ix = qx * FQ + x, iz = qz * FQ + z, k = iz * FV + ix, v = z * QV + x;
+        pos[v * 3] = -FH + ix * FC; pos[v * 3 + 1] = fh[k]; pos[v * 3 + 2] = -FH + iz * FC;
+        nor[v * 3] = gNor[k * 3]; nor[v * 3 + 1] = gNor[k * 3 + 1]; nor[v * 3 + 2] = gNor[k * 3 + 2];
+        spl.set(gSpl.subarray(k * 4, k * 4 + 4), v * 4);
+      }
+      const fi: number[] = [];
+      for (let z = 0; z < FQ; z++) for (let x = 0; x < FQ; x++) {
+        const ix = qx * FQ + x, iz = qz * FQ + z;
+        const cx = -FH + (ix + 0.5) * FC, cz = -FH + (iz + 0.5) * FC;
+        if (Math.abs(cx) < HALF - 2 && Math.abs(cz) < HALF - 2) continue;
+        const a = z * QV + x, b = a + 1, c = a + QV, d = c + 1; fi.push(a, c, b, b, c, d);
+      }
+      if (!fi.length) continue;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      g.setAttribute('aSplat', new THREE.BufferAttribute(spl, 4)); g.setAttribute('aRoad', new THREE.BufferAttribute(rd, 2));
+      g.setIndex(new THREE.Uint16BufferAttribute(fi, 1));
+      g.computeBoundingSphere(); g.computeBoundingBox();
+      const far = new THREE.Mesh(g, mat); far.receiveShadow = false; grp.add(far);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('aSplat', new THREE.BufferAttribute(spl, 4)); g.setAttribute('aRoad', new THREE.BufferAttribute(rd, 2));
-    g.setIndex(new THREE.Uint32BufferAttribute(fi, 1));
-    const far = new THREE.Mesh(g, mat); far.frustumCulled = false; far.receiveShadow = false; grp.add(far);
     return grp;
   }
 

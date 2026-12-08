@@ -81,7 +81,7 @@ export const TRACKS: TrackDef[] = [
     road: { layers: ['mud', 'dirt', 'forestFloor', 'gravel'], types: [0, 1, 7, 2], plan: [[0, 0.55, 0.45, 0], [0.3, 0.95, 0.05, 0], [0.6, 0.55, 0.25, 0.2], [1, 0.85, 0.15, 0]], rut: 1, wet: 0.85, scale: [3.2, 3.5, 3, 2.2] },
     ground: { layers: ['forestFloor', 'mud', 'rock', 'grass'], types: [7, 0, 9, 7], scale: [3.5, 3.2, 4, 3], rockS: [0.55, 0.9], l3: { mode: 'noise', a: 0.58, b: 0.7 }, l1: { f: 0.02, thr: 0.5 }, wet: 0.4 },
     relief: { kind: 'hills', amp: 20, freq: 0.0042 },
-    env: { sunAz: 215, sunEl: 24, sunColor: 0xffe0ad, sunI: 3.4, zenith: 0x4c6882, horizon: 0x9aa498, fog: 0x5c6860, fogD: 0.0014, hfD: 0.0036, hfFall: 0.06, hfBase: -5, cover: 0.55, cloudDark: 0.4, exposure: 1.12, bloom: 0.35, shafts: 1.0, weather: 'mist', weatherI: 0.35, wind: 0.4, envI: 1.0 },
+    env: { sunAz: 215, sunEl: 24, sunColor: 0xffe0ad, sunI: 3.4, zenith: 0x4c6882, horizon: 0x9aa498, fog: 0x7a8890, fogD: 0.0011, hfD: 0.0022, hfFall: 0.06, hfBase: -5, cover: 0.55, cloudDark: 0.4, exposure: 1.06, bloom: 0.28, shafts: 0.55, weather: 'mist', weatherI: 0.35, wind: 0.4, envI: 1.0 },
   },
   {
     ...common, id: 2, key: 'jungle', name: 'Selva Tropical', sub: 'Terra vermelha · riachos e cachoeiras', biome: 'jungle', diff: 4,
@@ -92,10 +92,10 @@ export const TRACKS: TrackDef[] = [
     tilts: [{ at: 0.15, len: 0.1, v: -0.8 }, { at: 0.5, len: 0.1, v: 0.8 }, { at: 0.78, len: 0.1, v: -0.6 }],
     features: [{ type: 'bridge', at: 0.16, len: 14 }, { type: 'bridge', at: 0.46, len: 16 }, { type: 'bridge', at: 0.78, len: 14 }, { type: 'jump', at: 0.3, len: 18, h: 1.1 }, { type: 'jump', at: 0.62, len: 16, h: 1.0 }],
     waterKind: 'murky', pit: 5.5,
-    road: { layers: ['dirtRed', 'mudRed', 'grass', 'mud'], types: [1, 0, 7, 0], plan: [[0, 0.8, 0.2, 0], [0.25, 0.4, 0.6, 0], [0.55, 0.7, 0.1, 0.2], [1, 0.5, 0.5, 0]], rut: 0.75, wet: 0.8, scale: [3.2, 3.2, 2.6, 3.2] },
-    ground: { layers: ['grass', 'mudRed', 'rock', 'forestFloor'], types: [7, 0, 9, 7], scale: [3, 3.2, 4, 3.5], rockS: [0.6, 0.95], l3: { mode: 'noise', a: 0.55, b: 0.68 }, l1: { f: 0.015, thr: 0.5 }, wet: 0.5 },
-    relief: { kind: 'hills', amp: 26, freq: 0.0038 },
-    env: { sunAz: 160, sunEl: 58, sunColor: 0xfff3d8, sunI: 3.9, zenith: 0x4b82b4, horizon: 0xbfd5cf, fog: 0x7a9488, fogD: 0.0013, hfD: 0.0035, hfFall: 0.055, hfBase: -4, cover: 0.55, cloudDark: 0.35, exposure: 1.05, bloom: 0.4, shafts: 0.6, weather: 'rain', weatherI: 0.35, wind: 0.5, envI: 1.05 },
+    road: { layers: ['dirtRed', 'mudRed', 'grass', 'mud'], types: [1, 0, 7, 0], plan: [[0, 0.8, 0.2, 0], [0.25, 0.4, 0.6, 0], [0.55, 0.7, 0.1, 0.2], [1, 0.5, 0.5, 0]], rut: 0.75, wet: 0.42, scale: [3.2, 3.2, 2.6, 3.2] },
+    ground: { layers: ['grass', 'mudRed', 'rock', 'forestFloor'], types: [7, 0, 9, 7], scale: [3, 3.2, 4, 3.5], rockS: [0.6, 0.95], l3: { mode: 'noise', a: 0.55, b: 0.68 }, l1: { f: 0.015, thr: 0.5 }, wet: 0.25 },
+    relief: { kind: 'hills', amp: 14, freq: 0.0038 },
+    env: { sunAz: 160, sunEl: 42, sunColor: 0xfff3d8, sunI: 3.0, zenith: 0x4b82b4, horizon: 0xbfd5cf, fog: 0x7a9488, fogD: 0.001, hfD: 0.0024, hfFall: 0.055, hfBase: -4, cover: 0.55, cloudDark: 0.35, exposure: 0.96, bloom: 0.3, shafts: 0.5, weather: 'rain', weatherI: 0.35, wind: 0.5, envI: 0.9 },
   },
   {
     ...common, id: 3, key: 'pine', name: 'Serra dos Pinheiros', sub: 'Cascalho · subidas íngremes e cotovelos', biome: 'pine', diff: 5,
@@ -107,7 +107,7 @@ export const TRACKS: TrackDef[] = [
     waterKind: 'valley', pit: 13,
     road: { layers: ['gravel', 'dirtPacked', 'needles', 'rock'], types: [2, 1, 7, 9], plan: [[0, 0.8, 0.2, 0], [0.4, 0.6, 0.3, 0.1], [0.7, 0.85, 0.05, 0.1], [1, 0.7, 0.3, 0]], rut: 0.2, wet: 0.1, scale: [2.4, 3.2, 2.6, 3.5] },
     ground: { layers: ['needles', 'gravel', 'rock', 'grass'], types: [7, 2, 9, 7], scale: [3.5, 2.4, 4.5, 3], rockS: [0.45, 0.8], l3: { mode: 'noise', a: 0.6, b: 0.72 }, l1: { f: 0.012, thr: 0.55 }, wet: 0 },
-    relief: { kind: 'mountain', amp: 60, freq: 0.0032 },
+    relief: { kind: 'mountain', amp: 34, freq: 0.0032 },
     env: { sunAz: 150, sunEl: 26, sunColor: 0xffdfb8, sunI: 3.6, zenith: 0x3f6fa6, horizon: 0xc2d0db, fog: 0x9bb0c0, fogD: 0.0012, hfD: 0.0035, hfFall: 0.04, hfBase: -14, cover: 0.5, cloudDark: 0.3, exposure: 1.04, bloom: 0.35, shafts: 0.7, weather: 'mist', weatherI: 0.25, wind: 0.5, envI: 1.05 },
   },
   {
@@ -148,7 +148,7 @@ export const TRACKS: TrackDef[] = [
     waterKind: 'frozen', pit: 4.5,
     road: { layers: ['snowPacked', 'snowFluffy', 'snowOld', 'ice'], types: [4, 4, 4, 5], plan: [[0, 0.7, 0.3, 0], [0.22, 0.2, 0.2, 0.6], [0.4, 0.5, 0.5, 0], [0.62, 0.3, 0.1, 0.6], [0.8, 0.2, 0.8, 0], [1, 0.6, 0.2, 0.2]], rut: 0.9, wet: 0.25, scale: [3, 3, 3, 3] },
     ground: { layers: ['snowFluffy', 'snowPacked', 'rock', 'snowOld'], types: [4, 4, 9, 4], scale: [4, 3, 5, 3], rockS: [0.6, 0.92], l3: { mode: 'noise', a: 0.55, b: 0.7 }, l1: { f: 0.014, thr: 0.5 }, wet: 0.1 },
-    relief: { kind: 'snowy', amp: 48, freq: 0.0034 },
+    relief: { kind: 'snowy', amp: 28, freq: 0.0034 },
     env: { sunAz: 205, sunEl: 24, sunColor: 0x9ad8ff, sunI: 1.55, zenith: 0x0b1628, horizon: 0x1a3044, fog: 0x162636, fogD: 0.0012, hfD: 0.0028, hfFall: 0.04, hfBase: -10, cover: 0.45, cloudDark: 0.35, exposure: 1.25, bloom: 0.6, shafts: 0.35, weather: 'snow', weatherI: 0.5, wind: 0.5, envI: 1.35 },
   },
   {

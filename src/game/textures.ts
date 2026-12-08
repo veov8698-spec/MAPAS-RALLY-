@@ -147,12 +147,16 @@ async function buildPhotoPBR(name: string, entry: PhotoManifestEntry, targetSize
   const nrm = new Uint8Array(count * 4);
   let roughSum = 0;
 
+  const isBark = name.startsWith('bark');
+  const aoStr = isBark ? 0.88 : 0.52;
   for (let i = 0; i < count; i++) {
     const o = i * 4;
-    const aoMul = ao ? lerp(1, ao[o] / 255, 0.52) : 1;
-    alb[o] = clamp(diff[o] * tint[0] * aoMul, 0, 255);
-    alb[o + 1] = clamp(diff[o + 1] * tint[1] * aoMul, 0, 255);
-    alb[o + 2] = clamp(diff[o + 2] * tint[2] * aoMul, 0, 255);
+    const aoMul = ao ? lerp(1, ao[o] / 255, aoStr) : 1;
+    const d0 = diff[o], d1 = diff[o + 1], d2 = diff[o + 2];
+    const cMul = isBark ? clamp(0.75 + 0.5 * ((0.299 * d0 + 0.587 * d1 + 0.114 * d2) / 255), 0.72, 1.18) : 1;
+    alb[o] = clamp(d0 * tint[0] * aoMul * cMul, 0, 255);
+    alb[o + 1] = clamp(d1 * tint[1] * aoMul * cMul, 0, 255);
+    alb[o + 2] = clamp(d2 * tint[2] * aoMul * cMul, 0, 255);
 
     const rv = rough ? clamp(rough[o] * rScale + rBias, 10, 255) : fallbackRough;
     alb[o + 3] = rv;
@@ -346,11 +350,11 @@ export function getPBR(name: string): PBR {
 
 export function disposePBR() { cache.forEach((p) => { p.albedo.dispose(); p.normal.dispose(); }); cache.clear(); }
 
-// ════════════════ Texturas de folhagem (canvas, RGBA com alfa) ════════════════
+// ════════════════ Texturas de folhagem (canvas, RGBA com alfa + normal map) ════════════════
 export type LeafKind = 'broad' | 'needle' | 'frond' | 'fern' | 'banana' | 'grass' | 'bush';
-const leafCache = new Map<string, THREE.CanvasTexture>();
+const leafCache = new Map<string, { map: THREE.CanvasTexture; normalMap: THREE.DataTexture }>();
 
-export function getLeafTex(kind: LeafKind, palette: string[], opts: { snow?: boolean; seed?: number } = {}): THREE.CanvasTexture {
+export function getLeafMaps(kind: LeafKind, palette: string[], opts: { snow?: boolean; seed?: number } = {}): { map: THREE.CanvasTexture; normalMap: THREE.DataTexture } {
   const key = kind + palette.join() + (opts.snow ? 's' : '') + (opts.seed ?? 0);
   const hit = leafCache.get(key); if (hit) return hit;
   const S = 512;
@@ -368,11 +372,11 @@ export function getLeafTex(kind: LeafKind, palette: string[], opts: { snow?: boo
   const leaf = (x: number, y: number, s: number, rot: number, col: string, w = 0.55) => {
     g.save(); g.translate(x, y); g.rotate(rot);
     const gr = g.createLinearGradient(0, s, 0, -s);
-    gr.addColorStop(0, shade(col, 0.52)); gr.addColorStop(0.5, shade(col, 0.96)); gr.addColorStop(1, shade(col, 1.24));
+    gr.addColorStop(0, shade(col, 0.45)); gr.addColorStop(0.5, shade(col, 0.96)); gr.addColorStop(1, shade(col, 1.28));
     g.fillStyle = gr; g.beginPath(); g.moveTo(0, -s);
-    g.quadraticCurveTo(s * w, -s * 0.2, 0, s); g.quadraticCurveTo(-s * w, -s * 0.2, 0, -s); g.fill();
-    g.strokeStyle = shade(col, 0.42); g.globalAlpha = 0.28; g.lineWidth = Math.max(0.5, s * 0.025); g.stroke();
-    g.strokeStyle = shade(col, 1.38); g.globalAlpha = 0.58; g.lineWidth = Math.max(0.7, s * 0.04);
+    g.quadraticCurveTo(s * w, -s * 0.18, 0, s); g.quadraticCurveTo(-s * w, -s * 0.18, 0, -s); g.fill();
+    g.strokeStyle = shade(col, 0.32); g.globalAlpha = 0.45; g.lineWidth = Math.max(0.6, s * 0.035); g.stroke();
+    g.strokeStyle = shade(col, 1.42); g.globalAlpha = 0.65; g.lineWidth = Math.max(0.7, s * 0.042);
     g.beginPath(); g.moveTo(0, s * 0.95); g.lineTo(0, -s * 0.85); g.stroke();
     g.lineWidth = Math.max(0.45, s * 0.018);
     for (let i = 0; i < 5; i++) { const yy = s * (0.65 - i * 0.3); g.beginPath(); g.moveTo(0, yy); g.lineTo(s * w * 0.72, yy - s * 0.28); g.moveTo(0, yy); g.lineTo(-s * w * 0.72, yy - s * 0.28); g.stroke(); }
@@ -380,37 +384,53 @@ export function getLeafTex(kind: LeafKind, palette: string[], opts: { snow?: boo
   };
   g.clearRect(0, 0, S, S);
   if (kind === 'broad' || kind === 'bush') {
-    const n = kind === 'bush' ? 180 : 145;
+    // Cachos botânicos densos e cheios (elimina chuvisco/ruído alpha-test e cria copas volumosas com aberturas naturais)
+    const branches = kind === 'bush' ? 7 : 8;
+    const anchors: { x: number; y: number }[] = [];
+    g.strokeStyle = '#382718';
+    for (let b = 0; b < branches; b++) {
+      const az = (b / branches) * Math.PI * 2 + (rnd() - 0.5) * 0.35;
+      const len = S * (0.28 + rnd() * 0.12);
+      const tx = S / 2 + Math.cos(az) * len, ty = S / 2 + Math.sin(az) * len;
+      const mx = S / 2 + Math.cos(az + 0.18) * len * 0.52, my = S / 2 + Math.sin(az + 0.18) * len * 0.52;
+      g.lineWidth = 4.2; g.beginPath(); g.moveTo(S / 2, S / 2); g.quadraticCurveTo(mx, my, tx, ty); g.stroke();
+      anchors.push({ x: mx, y: my }, { x: tx, y: ty });
+      const sa = az + (rnd() < 0.5 ? 0.52 : -0.52), sl = len * 0.34;
+      const sx = mx + Math.cos(sa) * sl, sy = my + Math.sin(sa) * sl;
+      g.lineWidth = 2.4; g.beginPath(); g.moveTo(mx, my); g.lineTo(sx, sy); g.stroke();
+      anchors.push({ x: sx, y: sy });
+    }
+    const n = kind === 'bush' ? 110 : 125;
     for (let pass = 0; pass < 3; pass++) {
       const cnt = pass === 2 ? Math.floor(n * 0.55) : n;
       for (let i = 0; i < cnt; i++) {
-        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (S * (pass === 2 ? 0.36 : 0.43));
-        const x = S / 2 + Math.cos(a) * r, y = S / 2 + Math.sin(a) * r;
-        const s = (kind === 'bush' ? 24 : 31) + rnd() * 25;
-        g.globalAlpha = pass === 0 ? 0.92 : 1;
-        const c = pass === 0 ? shade(pick(), 0.48) : pass === 1 ? pick() : shade(pick(), 1.15);
-        leaf(x, y, pass === 0 ? s * 1.12 : pass === 2 ? s * 0.88 : s, rnd() * Math.PI * 2, c);
+        const anc = anchors[Math.floor(rnd() * anchors.length)];
+        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (pass === 0 ? S * 0.085 : S * 0.075);
+        const x = anc.x + Math.cos(a) * r, y = anc.y + Math.sin(a) * r;
+        const s = (kind === 'bush' ? 15 : 17) + rnd() * 11;
+        g.globalAlpha = pass === 0 ? 0.98 : 1;
+        const c = pass === 0 ? shade(pick(), 0.58) : pass === 1 ? pick() : shade(pick(), 1.22);
+        leaf(x, y, pass === 0 ? s * 1.18 : pass === 2 ? s * 0.85 : s, rnd() * Math.PI * 2, c, 0.58);
       }
     }
     g.globalAlpha = 1;
   } else if (kind === 'needle' || kind === 'frond' || kind === 'fern') {
-    // eixo central vertical, folíolos laterais
     const x0 = S / 2;
-    const stemCol = kind === 'needle' ? '#4a3524' : shade(palette[0], 0.7);
-    g.strokeStyle = stemCol; g.lineWidth = kind === 'needle' ? 5 : 6;
+    const stemCol = kind === 'needle' ? '#483220' : shade(palette[0], 0.65);
+    g.strokeStyle = stemCol; g.lineWidth = kind === 'needle' ? 4.5 : 5.5;
     g.beginPath(); g.moveTo(x0, S - 4); g.quadraticCurveTo(x0 + 6, S / 2, x0, 8); g.stroke();
-    const count = kind === 'needle' ? 85 : kind === 'fern' ? 40 : 52;
+    const count = kind === 'needle' ? 76 : kind === 'fern' ? 40 : 52;
     for (let side = -1; side <= 1; side += 2) for (let i = 0; i < count; i++) {
       const t = i / count; const y = S - 14 - t * (S - 30);
-      const env = Math.sin(Math.PI * Math.pow(t, 0.7)) * 0.75 + 0.25;
-      const len = (kind === 'needle' ? 124 : kind === 'fern' ? 152 : 172) * env * (0.8 + rnd() * 0.3);
-      const ang = side * ((kind === 'needle' ? 1.05 : 1.0) - t * 0.35 + (rnd() - 0.5) * 0.18);
+      const env = Math.sin(Math.PI * Math.pow(t, 0.7)) * 0.78 + 0.22;
+      const len = (kind === 'needle' ? 128 : kind === 'fern' ? 152 : 172) * env * (0.78 + rnd() * 0.34);
+      const ang = side * ((kind === 'needle' ? 1.08 : 1.0) - t * 0.35 + (rnd() - 0.5) * 0.22);
       const c = pick();
       if (kind === 'needle') {
         for (let k = 0; k < 6; k++) {
-          const a2 = ang + (rnd() - 0.5) * 0.35, l2 = len * (0.55 + rnd() * 0.45);
+          const a2 = ang + (rnd() - 0.5) * 0.4, l2 = len * (0.52 + rnd() * 0.48);
           const xs = x0 + (rnd() - 0.5) * 3, dx = Math.sin(a2) * l2, dy = -Math.cos(a2) * l2 * 0.55 + l2 * 0.25;
-          g.strokeStyle = shade(c, 0.5 + rnd() * 0.65); g.lineWidth = 1.9;
+          g.strokeStyle = shade(c, 0.48 + rnd() * 0.72); g.lineWidth = 2.1;
           g.beginPath(); g.moveTo(xs, y); g.quadraticCurveTo(xs + dx * 0.5, y + dy * 0.2 - 4, xs + dx, y - Math.abs(dy) * 0.5 + 8); g.stroke();
         }
       } else {
@@ -420,9 +440,9 @@ export function getLeafTex(kind: LeafKind, palette: string[], opts: { snow?: boo
     }
     if (opts.snow) {
       g.globalCompositeOperation = 'source-atop';
-      for (let i = 0; i < 300; i++) {
+      for (let i = 0; i < 280; i++) {
         const x = S / 2 + (rnd() - 0.5) * S * 0.9, y = rnd() * S; g.fillStyle = `rgba(245,248,255,${0.45 + rnd() * 0.5})`;
-        g.beginPath(); g.ellipse(x, y, 6 + rnd() * 16, 3 + rnd() * 6, (rnd() - 0.5) * 1.2, 0, 7); g.fill();
+        g.beginPath(); g.ellipse(x, y, 6 + rnd() * 14, 3 + rnd() * 5, (rnd() - 0.5) * 1.2, 0, 7); g.fill();
       }
       g.globalCompositeOperation = 'source-over';
     }
@@ -454,6 +474,50 @@ export function getLeafTex(kind: LeafKind, palette: string[], opts: { snow?: boo
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  leafCache.set(key, tex);
-  return tex;
+
+  // Normal map derivado da silhueta e luminosidade das folhas (512x512) para relevo individual por folha
+  const NS = 512;
+  const ncv = document.createElement('canvas'); ncv.width = ncv.height = NS;
+  const ng = ncv.getContext('2d')!;
+  ng.drawImage(cv, 0, 0, NS, NS);
+  const src = ng.getImageData(0, 0, NS, NS).data;
+  const hgt = new Float32Array(NS * NS);
+  for (let i = 0; i < NS * NS; i++) {
+    const o = i * 4;
+    const lum = (0.299 * src[o] + 0.587 * src[o + 1] + 0.114 * src[o + 2]) / 255;
+    const al = src[o + 3] / 255;
+    hgt[i] = al * (0.35 + 0.65 * lum);
+  }
+  const nData = new Uint8Array(NS * NS * 4);
+  for (let y = 0; y < NS; y++) {
+    const ym = Math.max(0, y - 1) * NS, yp = Math.min(NS - 1, y + 1) * NS, y0 = y * NS;
+    for (let x = 0; x < NS; x++) {
+      const xm = Math.max(0, x - 1), xp = Math.min(NS - 1, x + 1);
+      const dx = (hgt[y0 + xp] - hgt[y0 + xm]) * 3.8;
+      const dy = (hgt[yp + x] - hgt[ym + x]) * 3.8;
+      let nx = -dx, ny = -dy, nz = 1;
+      const l = Math.hypot(nx, ny, nz);
+      nx /= l; ny /= l; nz /= l;
+      const o = (y0 + x) * 4;
+      nData[o] = (nx * 0.5 + 0.5) * 255;
+      nData[o + 1] = (ny * 0.5 + 0.5) * 255;
+      nData[o + 2] = (nz * 0.5 + 0.5) * 255;
+      nData[o + 3] = 255;
+    }
+  }
+  const normalMap = new THREE.DataTexture(nData, NS, NS, THREE.RGBAFormat);
+  normalMap.wrapS = normalMap.wrapT = THREE.ClampToEdgeWrapping;
+  normalMap.minFilter = THREE.LinearMipmapLinearFilter;
+  normalMap.magFilter = THREE.LinearFilter;
+  normalMap.generateMipmaps = true;
+  normalMap.colorSpace = THREE.NoColorSpace;
+  normalMap.needsUpdate = true;
+
+  const out = { map: tex, normalMap };
+  leafCache.set(key, out);
+  return out;
+}
+
+export function getLeafTex(kind: LeafKind, palette: string[], opts: { snow?: boolean; seed?: number } = {}): THREE.CanvasTexture {
+  return getLeafMaps(kind, palette, opts).map;
 }

@@ -42,9 +42,9 @@ const base: Style = {
 
 export const STYLES: Record<Biome, Style> = {
   // Floresta fechada: túnel úmido, escuro, barrancos de terra, muita vegetação rasteira
-  mudForest: { ...base, widthVar: 0.16, undul: 0.28, edgeNoise: 0.38, invade: 0.75, bank: 1.3, ditch: 1.1, bankLen: 45, gully: 1.1, macro: 1.6, micro: 0.26, ridge: 0.2, density: 1.15, clearing: 0.18, tallGrass: 1.3, shrub: 1.3, groundTint: 0xd8e0cc, roadTint: 0xe6dccc, sat: 0.98, warm: [1.0, 1.0, 0.97] },
-  // Selva: encostas íngremes, terra vermelha, vegetação explosiva
-  jungle: { ...base, widthVar: 0.18, undul: 0.3, edgeNoise: 0.42, invade: 0.9, bank: 1.6, ditch: 1.4, bankLen: 40, gully: 1.6, macro: 2.2, micro: 0.28, ridge: 0.85, reliefMul: 1.15, density: 1.0, clearing: 0.22, tallGrass: 1.5, shrub: 1.5, groundTint: 0xf0e0d0, roadTint: 0xffe2cc, sat: 1.06, warm: [1.03, 1.0, 0.95] },
+  mudForest: { ...base, widthVar: 0.16, undul: 0.28, edgeNoise: 0.38, invade: 0.75, bank: 1.2, ditch: 1.0, bankLen: 45, gully: 0.9, macro: 1.4, micro: 0.24, ridge: 0.15, reliefMul: 0.75, density: 1.15, clearing: 0.18, tallGrass: 1.1, shrub: 1.25, groundTint: 0x9aa88c, roadTint: 0xbba892, sat: 1.02, warm: [1.0, 1.0, 0.97] },
+  // Selva: encostas suaves, terra vermelha rica, vegetação volumosa sem montanhas exageradas
+  jungle: { ...base, widthVar: 0.18, undul: 0.28, edgeNoise: 0.42, invade: 0.9, bank: 1.25, ditch: 1.1, bankLen: 45, gully: 1.1, macro: 1.5, micro: 0.24, ridge: 0.32, reliefMul: 0.65, density: 1.0, clearing: 0.22, tallGrass: 1.3, shrub: 1.4, groundTint: 0x848f68, roadTint: 0x9e684b, sat: 1.06, warm: [1.02, 1.0, 0.95] },
   // Serra: cascalho, penhascos, pinheiros espaçados em encostas, ar frio
   pine: { ...base, widthVar: 0.1, undul: 0.22, undulLen: 30, edgeNoise: 0.28, invade: 0.3, bank: 1.8, ditch: 1.6, bankLen: 70, gully: 1.4, macro: 1.8, micro: 0.2, ridge: 0.9, density: 0.9, clearing: 0.32, tallGrass: 0.6, shrub: 0.8, groundTint: 0xe4e8f0, roadTint: 0xf0f0f4, sat: 0.97, warm: [0.99, 1.0, 1.02] },
   // Outono: colinas suaves, campos abertos, folhas

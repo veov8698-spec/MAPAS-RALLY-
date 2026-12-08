@@ -1,6 +1,6 @@
 ﻿{
     "barkOak":  {
-                    "source":  "ambientCG (Bark012)",
+                    "source":  "ambientCG (Bark015)",
                     "ao":  "ao.jpg",
                     "disp":  "disp.jpg",
                     "nor":  "nor.jpg",
@@ -32,7 +32,7 @@
                   "rough":  "rough.jpg"
               },
     "barkTrop":  {
-                     "source":  "ambientCG (Bark006)",
+                     "source":  "ambientCG (Bark016)",
                      "ao":  "ao.jpg",
                      "disp":  "disp.jpg",
                      "nor":  "nor.jpg",

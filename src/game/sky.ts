@@ -6,21 +6,23 @@ import type { TrackDef } from './tracks';
 export const SKY_U = {
   uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
   uFogCol: { value: new THREE.Color() }, uCloudDark: { value: 0.4 }, uSunDisk: { value: 1 },
-  uEnvHDR: { value: null as THREE.Texture | null }, uHasEnv: { value: 0 }, uEnvRot: { value: 0 }, uEnvExp: { value: 1.0 },
+  uEnvHDR: { value: null as THREE.Texture | null }, uHasEnv: { value: 0 }, uEnvRot: { value: 0 }, uEnvExp: { value: 1.0 }, uSkyMax: { value: 0.42 },
 };
 
 /** Função de céu reutilizada pela água (reflexos) */
 export const SKY_GLSL = /* glsl */ `
 ${GLSL_COMMON}
 uniform vec3 uZenith, uHorizon, uSunCol, uFogCol; uniform float uCloudDark; uniform float uSunDisk;
-uniform sampler2D uEnvHDR; uniform float uHasEnv; uniform float uEnvRot; uniform float uEnvExp;
+uniform sampler2D uEnvHDR; uniform float uHasEnv; uniform float uEnvRot; uniform float uEnvExp; uniform float uSkyMax;
 vec3 sampleEquirect(vec3 d){
   float c=cos(uEnvRot), s=sin(uEnvRot);
   vec3 rd=vec3(d.x*c-d.z*s, d.y, d.x*s+d.z*c);
   float u=atan(rd.z, rd.x)*0.15915494+0.5;
-  float v=asin(clamp(rd.y,-0.9995,0.9995))*0.31830989+0.5;
+  // EXRLoader DataTexture (flipY=false): v=0 é o chão (base) e v=1 é o zênite (topo) -> amostra [1-uSkyMax .. 0.985] (100% céu/nuvens)
+  float elev=asin(clamp(rd.y,0.0,0.9995))*0.63661977;
+  float v=mix(1.0-uSkyMax,0.985,elev);
   vec3 hdr = texture2D(uEnvHDR, vec2(u, v)).rgb*uEnvExp;
-  return min(hdr, vec3(4.5));
+  return min(hdr, vec3(3.5));
 }
 vec3 skyBase(vec3 d){
   float y=max(d.y,0.0); float sunD=max(dot(d,uSunDir),0.0);
@@ -34,8 +36,10 @@ vec3 skyFull(vec3 d){
   if(uHasEnv>0.5){
     vec3 env=sampleEquirect(d);
     float sunD=max(dot(d,uSunDir),0.0);
-    env+=uSunCol*smoothstep(0.9993,0.99985,sunD)*16.0*uSunDisk;
-    return mix(uFogCol, env, smoothstep(-0.04, 0.14, d.y));
+    env+=uSunCol*smoothstep(0.9993,0.99985,sunD)*14.0*uSunDisk;
+    vec3 horiz=mix(uFogCol, uHorizon, 0.45);
+    vec3 skyCol=mix(horiz, env, smoothstep(-0.01, 0.075, d.y));
+    return mix(uFogCol, skyCol, smoothstep(-0.035, 0.035, d.y));
   }
   vec3 col=skyBase(d);
   if(d.y>0.015){
@@ -79,7 +83,8 @@ export class Sky {
     SKY_U.uCloudDark.value = e.cloudDark;
     SKY_U.uHasEnv.value = 0; SKY_U.uEnvHDR.value = null;
     SKY_U.uEnvRot.value = az * 0.35;
-    SKY_U.uEnvExp.value = def.biome === 'snow' ? 1.55 : def.biome === 'autumn' || def.biome === 'desert' ? 1.15 : 1.0;
+    SKY_U.uEnvExp.value = def.biome === 'snow' ? 1.55 : def.biome === 'autumn' || def.biome === 'desert' ? 1.15 : 1.02;
+    SKY_U.uSkyMax.value = ({ mudForest: 0.45, jungle: 0.34, pine: 0.48, autumn: 0.47, desert: 0.40, snow: 0.56, coast: 0.34, urban: 0.14 } as Record<string, number>)[def.biome] ?? 0.4;
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
       uniforms: { uTime: G.uTime, uSunDir: G.uSunDir, uCover: G.uCover, uWindDir: G.uWindDir, ...SKY_U },
@@ -91,13 +96,15 @@ export class Sky {
     this.sun = new THREE.DirectionalLight(e.sunColor, e.sunI);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
-    sc.left = -120; sc.right = 120; sc.top = 120; sc.bottom = -120; sc.near = 1; sc.far = 700;
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.5;
-    this.hemi = new THREE.HemisphereLight(e.zenith, e.fog, def.biome === 'snow' ? 0.55 : 0.38);
+    sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.near = 1; sc.far = 480;
+    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.45;
+    this.hemi = new THREE.HemisphereLight(e.zenith, e.fog, def.biome === 'snow' ? 0.65 : 0.54);
   }
   async loadHDRI(renderer: THREE.WebGLRenderer): Promise<THREE.Texture | null> {
+    const fileMap: Record<string, string> = { jungle: 'dayClouds114', coast: 'dayClouds114' };
+    const hdriName = fileMap[this.def.biome] ?? this.def.biome;
     try {
-      const tex = await new EXRLoader().loadAsync(`./hdri/${this.def.biome}.exr`);
+      const tex = await new EXRLoader().loadAsync(`./hdri/${hdriName}.exr`);
       tex.mapping = THREE.EquirectangularReflectionMapping;
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
@@ -135,7 +142,7 @@ export class Sky {
   update(cam: THREE.Camera, target: THREE.Vector3, shadowRes: number) {
     this.mesh.position.copy(cam.position);
     // sombra segue o veículo com snap por texel
-    const texel = 240 / shadowRes;
+    const texel = 124 / shadowRes;
     const sx = Math.round(target.x / texel) * texel, sy = Math.round(target.y / texel) * texel, sz = Math.round(target.z / texel) * texel;
     this.sun.target.position.set(sx, sy, sz); this.sun.target.updateMatrixWorld();
     this.sun.position.set(sx + this.sunDir.x * 300, sy + this.sunDir.y * 300, sz + this.sunDir.z * 300);

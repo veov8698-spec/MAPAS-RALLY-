@@ -135,11 +135,11 @@ uniform float uTime; uniform vec3 uSunDir; uniform float uCover; uniform vec2 uW
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x), mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x), f.y); }
+float fbm2(vec2 p){ return 0.67*vn(p)+0.33*vn(p*2.13+13.7); }
 float fbm3(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<3;i++){ s+=a*vn(p); p=p*2.03+17.1; a*=0.5; } return s; }
-float fbm5(vec2 p){ float a=0.5,s=0.0; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+17.1; a*=0.5; } return s; }
 float cloudDensity(vec2 p){
   vec2 q = p*0.00042 + uWindDir*uTime*0.0035;
-  float d = fbm5(q)*0.78 + fbm3(q*3.7+7.3)*0.34;
+  float d = fbm3(q)*0.78 + vn(q*3.4+7.3)*0.28;
   float t = 0.92 - uCover*0.55;
   return smoothstep(t, t+0.26, d);
 }
@@ -181,7 +181,12 @@ uniform sampler2D uA0,uA1,uA2,uA3,uN0,uN1,uN2,uN3,uDefTex;
 uniform vec3 uTint; uniform vec4 uTile; uniform vec3 uWetCol; uniform float uWet; uniform float uRut; uniform float uPuddle; uniform float uCloudShadow; uniform vec2 uDefCenter;
 varying vec4 vSplat; varying vec2 vRoad; varying vec3 vWPos;
 vec3 gNTS; float gRough; float gH; float gPud;
-vec4 sA(sampler2D t, vec2 p, float s){ vec4 a=texture2D(t,p*s); vec4 b=texture2D(t,vec2(p.y,-p.x)*s*0.173+vec2(0.37,0.71)); return mix(a,b,0.34); }
+vec4 sA(sampler2D t, vec2 p, float s, float nearW){
+  vec4 a=texture2D(t,p*s);
+  if(nearW<=0.01) return a;
+  vec4 b=texture2D(t,vec2(p.y,-p.x)*s*0.173+vec2(0.37,0.71));
+  return mix(a,b,0.34*nearW);
+}
 mat3 tbnD(vec3 p, vec3 N, vec2 uv){
   vec3 q0=dFdx(p), q1=dFdy(p); vec2 st0=dFdx(uv), st1=dFdy(uv);
   vec3 q1p=cross(q1,N), q0p=cross(N,q0);
@@ -197,38 +202,45 @@ vec3 bumpN(vec3 pos, vec3 N, float H){
 `;
 const SPLAT_MAP = /* glsl */ `
 vec2 wp = vWPos.xz;
-vec4 a0=sA(uA0,wp,uTile.x), a1=sA(uA1,wp,uTile.y), a2=sA(uA2,wp,uTile.z), a3=sA(uA3,wp,uTile.w);
-vec4 n0=sA(uN0,wp,uTile.x), n1=sA(uN1,wp,uTile.y), n2=sA(uN2,wp,uTile.z), n3=sA(uN3,wp,uTile.w);
+float camDist = length(wp - cameraPosition.xz);
+float nearTile = 1.0 - smoothstep(32.0, 58.0, camDist);
+float nearNrm = 1.0 - smoothstep(75.0, 115.0, camDist);
+vec4 a0=vec4(0.5), a1=vec4(0.5), a2=vec4(0.5), a3=vec4(0.5);
+vec4 n0=vec4(0.5,0.5,1.0,0.5), n1=vec4(0.5,0.5,1.0,0.5), n2=vec4(0.5,0.5,1.0,0.5), n3=vec4(0.5,0.5,1.0,0.5);
+if(vSplat.x>0.004){ a0=sA(uA0,wp,uTile.x,nearTile); if(nearNrm>0.01) n0=sA(uN0,wp,uTile.x,nearTile); }
+if(vSplat.y>0.004){ a1=sA(uA1,wp,uTile.y,nearTile); if(nearNrm>0.01) n1=sA(uN1,wp,uTile.y,nearTile); }
+if(vSplat.z>0.004){ a2=sA(uA2,wp,uTile.z,nearTile); if(nearNrm>0.01) n2=sA(uN2,wp,uTile.z,nearTile); }
+if(vSplat.w>0.004){ a3=sA(uA3,wp,uTile.w,nearTile); if(nearNrm>0.01) n3=sA(uN3,wp,uTile.w,nearTile); }
 vec4 hs=vec4(n0.a,n1.a,n2.a,n3.a);
 vec4 ww=pow(max(vSplat,vec4(0.0))*(0.3+hs)+1e-4, vec4(2.2)); ww/=dot(ww,vec4(1.0));
 vec3 alb=a0.rgb*ww.x+a1.rgb*ww.y+a2.rgb*ww.z+a3.rgb*ww.w;
 float rgh=a0.a*ww.x+a1.a*ww.y+a2.a*ww.z+a3.a*ww.w;
-gNTS=(n0.rgb*ww.x+n1.rgb*ww.y+n2.rgb*ww.z+n3.rgb*ww.w)*2.0-1.0;
+gNTS=mix(vec3(0.0,0.0,1.0), (n0.rgb*ww.x+n1.rgb*ww.y+n2.rgb*ww.z+n3.rgb*ww.w)*2.0-1.0, nearNrm);
 gH=dot(hs,ww);
-float macro=fbm3(wp*0.011);
+float macro=fbm2(wp*0.011);
 alb*=0.8+0.4*macro;
-float macro2=fbm3(wp*0.0035+31.0);
+float macro2=vn(wp*0.0035+31.0);
 alb*=mix(vec3(0.94,0.97,0.9),vec3(1.07,1.02,0.9),macro2);
-alb*=0.9+0.2*fbm3(wp*0.05+5.0);
+if(nearTile>0.01) alb*=mix(1.0, 0.9+0.2*vn(wp*0.05+5.0), nearTile);
 alb*=uTint;
 float rutH=0.0; float pud=0.0; float rutM=0.0;
 vec2 defD=abs(wp-uDefCenter);
 float defFade=1.0-smoothstep(38.0,46.0,max(defD.x,defD.y));
-vec4 defS=texture2D(uDefTex,wp/96.0)*defFade;
+vec4 defS=defFade>0.005 ? texture2D(uDefTex,wp/96.0)*defFade : vec4(0.0);
 float defDisp=-defS.r*0.16+defS.g*0.065;
 #ifdef ROAD
  float rs=vRoad.x, rt=vRoad.y;
- float brk=smoothstep(0.25,0.55,fbm3(vec2(rt*0.035,3.1)));
+ float brk=smoothstep(0.25,0.55,fbm2(vec2(rt*0.035,3.1)));
  float rd=abs(abs(rs)-0.98);
  rutM=exp(-rd*rd/0.11)*uRut*mix(0.5,1.0,brk)*(1.0-smoothstep(3.2,4.8,abs(rs)))*(1.0-vSplat.z);
  float berm=exp(-rs*rs/1.6)*uRut*0.45*(1.0-vSplat.z);
  rutH=-rutM*0.11+berm*0.05;
- pud=smoothstep(0.5,0.6,fbm3(vec2(rs*0.32,rt*0.1)+2.3))*uPuddle*(0.35+1.1*rutM)*(1.0-vSplat.z);
+ pud=uPuddle>0.01 ? smoothstep(0.5,0.6,fbm2(vec2(rs*0.32,rt*0.1)+2.3))*uPuddle*(0.35+1.1*rutM)*(1.0-vSplat.z) : 0.0;
  gNTS.xy*=1.0-0.5*rutM;
 #else
  vec3 fnn=normalize(cross(dFdx(vWPos),dFdy(vWPos)));
  float flatM=smoothstep(0.94,0.99,abs(fnn.y));
- pud=smoothstep(0.62,0.7,fbm3(wp*0.04+9.0))*uPuddle*flatM;
+ pud=(uPuddle>0.01 && flatM>0.01) ? smoothstep(0.62,0.7,fbm2(wp*0.04+9.0))*uPuddle*flatM : 0.0;
  float tao=vRoad.x; alb*=mix(0.55,1.0,tao);
 #endif
 float wetM=clamp(uWet+(macro-0.5)*0.7+rutM*0.5+defS.b*0.5,0.0,1.0);
@@ -236,8 +248,8 @@ alb*=mix(1.0,0.56,wetM*wetM*0.9);
 alb=mix(alb,alb*0.52,defS.b*0.65);
 rgh=mix(rgh,rgh*0.45,wetM*0.9);
 rgh=mix(rgh,min(rgh,0.22),defS.b*(0.2+0.65*max(uWet,uPuddle)));
-alb=mix(alb,uWetCol,pud*0.85);
-rgh=mix(rgh,0.035,pud);
+alb=mix(alb,uWetCol,pud*0.75);
+rgh=mix(rgh,0.16,pud);
 gNTS=normalize(mix(gNTS,vec3(0.0,0.0,1.0),clamp(pud+defS.r*0.35,0.0,1.0)));
 gPud=pud;
 gRough=clamp(rgh,0.03,1.0);
