@@ -7,6 +7,38 @@
                     "diff":  "diff.jpg",
                     "rough":  "rough.jpg"
                 },
+    "barkAsh":  {
+                    "source":  "ambientCG (Bark001)",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "barkMoss":  {
+                    "source":  "ambientCG (Bark013)",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "barkBirch":  {
+                    "source":  "ambientCG (Bark009)",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
+    "barkRed":  {
+                    "source":  "ambientCG (Bark004)",
+                    "ao":  "ao.jpg",
+                    "disp":  "disp.jpg",
+                    "nor":  "nor.jpg",
+                    "diff":  "diff.jpg",
+                    "rough":  "rough.jpg"
+                },
     "needles":  {
                     "source":  "Poly Haven CC0",
                     "ao":  "ao.jpg",

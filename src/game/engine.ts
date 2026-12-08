@@ -58,6 +58,22 @@ void main(){
     for(int i=0;i<10;i++){ p+=stp; vec3 s=texture2D(tDiffuse,p).rgb; float l=smoothstep(2.0,12.0,min(lum(s),14.0)); acc+=l*w; w*=0.87; }
     float vis=smoothstep(1.3,0.0,len);
     col+=vec3(1.0,0.86,0.62)*acc*0.028*uShafts*(0.35+vis);
+    // Iluminação solar atmosférica + halo / círculos coloridos suaves de lente óptica no canto oposto ao sol
+    float sunLum=lum(texture2D(tDiffuse,clamp(uSun,0.02,0.98)).rgb);
+    float occ=mix(0.22,1.0,smoothstep(0.32,1.2,sunLum));
+    float onScr=smoothstep(1.38,0.18,len);
+    float dSun=length(d*vec2(uAspect,1.0));
+    float sunWash=(exp(-dSun*2.0)*0.24+exp(-dSun*5.8)*0.34)*occ*onScr;
+    col+=vec3(1.0,0.92,0.74)*sunWash*uShafts;
+    vec2 ax=vec2(0.5)-uSun;
+    vec2 gPos1=uSun+ax*1.46; vec2 gPos2=uSun+ax*1.86; vec2 gPos3=uSun+ax*2.18;
+    float b1=smoothstep(0.095,0.02,length((uv-gPos1)*vec2(uAspect,1.0)));
+    float b2=smoothstep(0.058,0.015,length((uv-gPos2)*vec2(uAspect,1.0)));
+    float b3=smoothstep(0.075,0.015,length((uv-gPos3)*vec2(uAspect,1.0)));
+    float rD=length((uv-gPos2)*vec2(uAspect,1.0));
+    vec3 irid=vec3(smoothstep(0.02,0.0,abs(rD-0.17)),smoothstep(0.02,0.0,abs(rD-0.185)),smoothstep(0.02,0.0,abs(rD-0.20)));
+    vec3 flare=b1*vec3(0.95,0.66,0.34)*0.052+b2*vec3(0.34,0.8,0.94)*0.048+b3*vec3(0.76,0.44,0.86)*0.042+irid*0.036;
+    col+=flare*uShafts*onScr*occ;
   }
   col*=uExposure*uWarm;
   col=aces(col);
@@ -161,14 +177,14 @@ export class Game {
     this.resize();
     await this.yieldUI(22, 'Agente 02 · Carregando texturas PBR fotográficas (albedo, normal, rugosidade, AO e altura)');
     const bioMats: Record<string, string[]> = {
-      mudForest: ['barkOak'],
-      jungle: ['barkTrop', 'barkPalm'],
-      pine: ['barkPine'],
-      autumn: ['barkOak'],
-      desert: ['rockStrata'],
-      snow: ['barkPine', 'ice'],
-      coast: ['barkPalm', 'barkTrop'],
-      urban: ['barkOak', 'asphalt', 'brick', 'corrugated', 'metalRust'],
+      mudForest: ['barkOak', 'barkAsh', 'barkMoss'],
+      jungle: ['barkTrop', 'barkMoss', 'barkRed', 'barkPalm'],
+      pine: ['barkPine', 'barkBirch', 'barkRed'],
+      autumn: ['barkOak', 'barkAsh', 'barkBirch', 'barkRed', 'barkMoss'],
+      desert: ['rockStrata', 'barkOak'],
+      snow: ['barkPine', 'barkRed', 'ice'],
+      coast: ['barkPalm', 'barkTrop', 'barkAsh'],
+      urban: ['barkAsh', 'asphalt', 'brick', 'corrugated', 'metalRust'],
     };
     const neededTextures = [
       ...def.ground.layers,
@@ -475,7 +491,7 @@ export class Game {
     if ((this.cam.t * 4 | 0) !== ((this.cam.t - dt) * 4 | 0)) { const o = this.veg.stats(); this.hud.occ = `${o.hidden}/${o.shown + o.hidden}`; }
     // uniformes pós-processamento
     const sd = this.sky.sunDir; const sp = V3().copy(cam.position).addScaledVector(sd, 1000).project(cam);
-    const camF = V3(); cam.getWorldDirection(camF); const vis = clamp(camF.dot(sd) * 2.5, 0, 1);
+    const camF = V3(); cam.getWorldDirection(camF); const vis = sp.z < 1 ? clamp(camF.dot(sd) * 2.2, 0, 1) : 0;
     this.grade.uniforms.uSun.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5); this.grade.uniforms.uShafts.value = this.def.env.shafts * vis;
     this.grade.uniforms.uSpeed.value = clamp(spd / 55, 0, 1) * (mode === 2 ? 1.4 : 1);
     this.composer.render(dt);

@@ -36,7 +36,14 @@ vec3 skyFull(vec3 d){
   if(uHasEnv>0.5){
     vec3 env=sampleEquirect(d);
     float sunD=max(dot(d,uSunDir),0.0);
-    env+=uSunCol*smoothstep(0.9993,0.99985,sunD)*14.0*uSunDisk;
+    // Detecta nuvens no HDRI (brilho alto + baixa saturação azul) para esconder o disco solar atrás das nuvens
+    float lumH=dot(env,vec3(0.2126,0.7152,0.0722));
+    float blueEx=(env.b-env.r)/(lumH+0.08);
+    float cloudM=smoothstep(0.16,0.58,lumH)*smoothstep(0.32,0.04,blueEx);
+    float disc=pow(sunD,520.0)*4.8*(1.0-cloudM*0.95);
+    float corona=(pow(sunD,68.0)*0.95+pow(sunD,12.0)*0.26)*(0.55+0.45*(1.0-cloudM));
+    float cloudRim=pow(sunD,22.0)*0.45*cloudM;
+    env+=uSunCol*(disc+corona+cloudRim)*uSunDisk;
     vec3 horiz=mix(uFogCol, uHorizon, 0.45);
     vec3 skyCol=mix(horiz, env, smoothstep(-0.01, 0.075, d.y));
     return mix(uFogCol, skyCol, smoothstep(-0.035, 0.035, d.y));
@@ -83,7 +90,7 @@ export class Sky {
     SKY_U.uCloudDark.value = e.cloudDark;
     SKY_U.uHasEnv.value = 0; SKY_U.uEnvHDR.value = null;
     SKY_U.uEnvRot.value = az * 0.35;
-    SKY_U.uEnvExp.value = def.biome === 'snow' ? 1.55 : def.biome === 'autumn' || def.biome === 'desert' ? 1.15 : 1.02;
+    SKY_U.uEnvExp.value = ({ mudForest: 1.62, jungle: 1.38, pine: 1.38, autumn: 1.38, desert: 1.35, snow: 1.55, coast: 1.35, urban: 1.32 } as Record<string, number>)[def.biome] ?? 1.25;
     SKY_U.uSkyMax.value = ({ mudForest: 0.45, jungle: 0.34, pine: 0.48, autumn: 0.47, desert: 0.40, snow: 0.56, coast: 0.34, urban: 0.14 } as Record<string, number>)[def.biome] ?? 0.4;
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,

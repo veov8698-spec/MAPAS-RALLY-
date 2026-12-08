@@ -150,7 +150,7 @@ function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; 
     const flare = (l0 ? 1.25 : 0.8) * Math.exp(-Math.max(0, t - 0.04) * (trunkH > 20 ? 13 : 9));
     radii.push(o.R * (1 - 0.42 * t) * (1 + flare));
   }
-  bark.tube(path, radii, sides, Math.max(3, Math.round(o.R * 11)), 1.45, (t) => 0.42 + 0.58 * Math.min(1, t * 2.5), false, [1, 1, 1], l0 ? 0.065 : 0);
+  bark.tube(path, radii, sides, Math.max(3, Math.round(o.R * 11)), 1.45, (t) => (0.48 + 0.46 * Math.min(1, t * 4.0)) * (1.0 - (o.dead ? 0.1 : 0.62) * smooth(0.4, 0.96, t)), false, [1, 1, 1], l0 ? 0.065 : 0);
   // base do tronco com transição natural e discreta no solo (sem raízes exageradas salientes)
   const nr = l0 ? 4 : 3;
   for (let i = 0; i < nr; i++) {
@@ -180,13 +180,13 @@ function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; 
       pts.push(V(bp.x + Math.cos(az + bend * s) * s * L * Math.cos(el) + (rnd() - 0.5) * 0.3, yy, bp.z + Math.sin(az + bend * s) * s * L * Math.cos(el) + (rnd() - 0.5) * 0.3));
       rr.push(Math.max(0.025, o.R * (major ? 0.62 : 0.46 - 0.16 * t0) * (1 - 0.88 * s)));
     }
-    bark.tube(pts, rr, l0 ? 6 : 4, 1.5, 1.6, (t) => 0.6 + 0.4 * t);
+    bark.tube(pts, rr, l0 ? 6 : 4, 1.5, 1.6, (t) => (o.dead ? 0.6 : 0.32) + 0.28 * t);
     for (let k = 2; k <= 5; k++) tips.push(pts[k]);
     if (l0) for (let sb = 0; sb < (o.dead ? 3 : 2); sb++) {
       const k0 = 2 + sb, a2 = az + (sb % 2 ? 0.9 : -0.9) * (1 + 0.3 * sb) + rnd() * 0.4, L2 = L * (0.38 + 0.1 * rnd()), p0 = pts[Math.min(k0, 5)];
       const q: V3[] = [], qr: number[] = [];
       for (let k = 0; k <= 3; k++) { const s = k / 3; q.push(V(p0.x + Math.cos(a2) * s * L2, p0.y + s * L2 * 0.45 - SH.droop * s * s * L2 * 0.5 + 0.2 * Math.sin(s * 3), p0.z + Math.sin(a2) * s * L2)); qr.push(Math.max(0.02, rr[Math.min(k0, 5)] * 0.55 * (1 - 0.85 * s))); }
-      bark.tube(q, qr, 5, 1, 1.4); q.forEach((p) => tips.push(p));
+      bark.tube(q, qr, 5, 1, 1.4, () => (o.dead ? 0.72 : 0.42)); q.forEach((p) => tips.push(p));
     }
   }
   tips.push(V(path[seg].x, path[seg].y + o.crown * 0.55, path[seg].z), V(path[seg].x, path[seg].y + o.crown * 0.3, path[seg].z));
@@ -226,7 +226,7 @@ function pineTree(rnd: () => number, o: { H: number; R: number; lod: number; sli
     path.push(V(Math.sin(t * 3 + ph) * lean * Math.max(0, t - 0.1), -1.1 + t * (o.H + 1.1), Math.cos(t * 2.4 + ph) * lean * Math.max(0, t - 0.1)));
     radii.push(Math.max(0.035, o.R * Math.pow(1 - t * 0.92, 0.78) * (1 + 1.05 * Math.exp(-Math.max(0, t - 0.05) * 12))));
   }
-  bark.tube(path, radii, sides, Math.max(3, Math.round(o.R * 11)), 1.5, (t) => 0.45 + 0.55 * Math.min(1, t * 2.4), false, [1, 1, 1], l0 ? 0.055 : 0);
+  bark.tube(path, radii, sides, Math.max(3, Math.round(o.R * 11)), 1.5, (t) => (0.48 + 0.46 * Math.min(1, t * 3.5)) * (1.0 - 0.56 * smooth(0.3, 0.9, t)), false, [1, 1, 1], l0 ? 0.055 : 0);
   const trunkAt = (y: number) => { const t = clamp((y + 1.1) / (o.H + 1.1)); const f = t * seg, i = Math.min(seg - 1, Math.floor(f)); return V().lerpVectors(path[i], path[i + 1], f - i); };
   const nrR = l0 ? 5 : 4;
   for (let i = 0; i < nrR; i++) {
@@ -520,7 +520,7 @@ class Foliage {
       if (vis) vis0++;
       const hasL1 = g.g1.children.length > 0;
       g.g0.visible = vis && (near || !hasL1); g.g1.visible = vis && !near && hasL1;
-      const shMax = Math.min(g.sp.shadow, 56);
+      const shMax = Math.min(g.sp.shadow, 64);
       const sh = near && shMax > 0 && d < shMax && Math.abs(dx) < 80 && Math.abs(dz) < 80;
       if (sh !== g.sh) { g.sh = sh; for (const c of g.g0.children) c.castShadow = sh; }
     }
@@ -594,28 +594,28 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
   const SP: Record<string, Species> = {};
   const seedRnd = () => mulberry32(curSeed);
 
-  const oakBark = () => barkMat('barkOak', 0.0005), pineBark = () => barkMat('barkPine', 0.0004);
+  const oakBark = () => barkMat('barkOak', 0.0005), ashBark = () => barkMat('barkAsh', 0.0005), mossBark = () => barkMat('barkMoss', 0.0005), birchBark = () => barkMat('barkBirch', 0.0005), redBark = () => barkMat('barkRed', 0.0004), pineBark = () => barkMat('barkPine', 0.0004);
   switch (bio) {
     case 'mudForest':
-      SP.tree = mkSpecies('oak', 3, (i, l) => broadTree(seedRnd(), { H: 20 + i * 2.5, R: 0.52 + i * 0.07, crown: 8 + i * 0.6, nb: 8, cards: 120, csize: 3.8, lod: l, shape: (['round', 'spread', 'ovoid'] as Shape[])[i], fork: i === 1 }), { bark: oakBark(), leaf: leafMat('broad', PAL.oak) }, 45, treeFar, 52);
-      SP.sapling = mkSpecies('sap', 2, (i, l) => broadTree(seedRnd(), { H: 6 + i * 1.5, R: 0.14, crown: 2.8, nb: 5, cards: 40, csize: 1.9, lod: l }), { bark: oakBark(), leaf: leafMat('broad', PAL.oak) }, 35, 190, 0);
+      SP.tree = mkSpecies('oak', 3, (i, l) => broadTree(seedRnd(), { H: 20 + i * 2.5, R: 0.52 + i * 0.07, crown: 8 + i * 0.6, nb: 8, cards: 120, csize: 3.8, lod: l, shape: (['round', 'spread', 'ovoid'] as Shape[])[i], fork: i === 1 }), { bark: oakBark(), leaf: leafMat('broad', PAL.oak) }, 50, treeFar, 64);
+      SP.sapling = mkSpecies('sap', 2, (i, l) => broadTree(seedRnd(), { H: 6 + i * 1.5, R: 0.14, crown: 2.8, nb: 5, cards: 40, csize: 1.9, lod: l }), { bark: mossBark(), leaf: leafMat('broad', PAL.oak) }, 35, 190, 0);
       break;
     case 'jungle':
-      SP.tree = mkSpecies('giant', 3, (i, l) => broadTree(seedRnd(), { H: 32 + i * 4, R: 1.0 + i * 0.15, crown: 11, nb: 8, cards: 150, csize: 6, lod: l, buttress: true, lianas: true, shape: (['round', 'umbrella', 'ovoid'] as Shape[])[i] }), { bark: barkMat('barkTrop', 0.0003), leaf: leafMat('broad', PAL.jungle, { sway: 0.0003 }) }, 50, treeFar, 52);
-      SP.mid = mkSpecies('mid', 3, (i, l) => broadTree(seedRnd(), { H: 14 + i * 3, R: 0.3 + i * 0.05, crown: 5.5, nb: 6, cards: 80, csize: 3.2, lod: l, lianas: true, shape: (['ovoid', 'round', 'spread'] as Shape[])[i] }), { bark: barkMat('barkTrop', 0.0006), leaf: leafMat('broad', PAL.tropMid) }, 42, 270, 48);
+      SP.tree = mkSpecies('giant', 3, (i, l) => broadTree(seedRnd(), { H: 32 + i * 4, R: 1.0 + i * 0.15, crown: 11, nb: 8, cards: 150, csize: 6, lod: l, buttress: true, lianas: true, shape: (['round', 'umbrella', 'ovoid'] as Shape[])[i] }), { bark: barkMat('barkTrop', 0.0003), leaf: leafMat('broad', PAL.jungle, { sway: 0.0003 }) }, 52, treeFar, 64);
+      SP.mid = mkSpecies('mid', 3, (i, l) => broadTree(seedRnd(), { H: 14 + i * 3, R: 0.3 + i * 0.05, crown: 5.5, nb: 6, cards: 80, csize: 3.2, lod: l, lianas: true, shape: (['ovoid', 'round', 'spread'] as Shape[])[i] }), { bark: barkMat('barkMoss', 0.0006), leaf: leafMat('broad', PAL.tropMid) }, 42, 270, 48);
       SP.palm = mkSpecies('palm', 3, (i, l) => palmTree(seedRnd(), { H: 8 + i * 3, lod: l }), { bark: barkMat('barkPalm', 0.0014), leaf: leafMat('frond', PAL.palm, { sway: 0.0004, flutter: 0.05, rough: 0.5 }) }, 45, 280, 48);
       SP.banana = mkSpecies('banana', 2, (_, l) => bananaPlant(seedRnd(), { lod: l }), { bark: barkMat('barkTrop', 0.01), leaf: leafMat('banana', PAL.banana, { sway: 0.02, flutter: 0.04, rough: 0.35, alpha: 0.4 }) }, 28, ugFar + 15, 0);
       break;
     case 'pine': case 'snow': {
       const snow = bio === 'snow';
-      SP.tree = mkSpecies('pine', 3, (i, l) => pineTree(seedRnd(), { H: 22 + i * 5.5, R: 0.45 + i * 0.08, lod: l, slim: [0.85, 1.05, 1.25][i], bare: [0.22, 0.36, 0.48][i], lean: [0.01, 0.02, 0.032][i] }), { bark: pineBark(), leaf: leafMat('needle', PAL.pine, { snow, sway: 0.0003, flutter: 0.0 }) }, 48, treeFar, 52);
-      SP.sapling = mkSpecies('pineS', 2, (i, l) => pineTree(seedRnd(), { H: 7 + i * 3, R: 0.16, lod: l, bare: 0.08, slim: 1.1 }), { bark: pineBark(), leaf: leafMat('needle', PAL.pine, { snow, sway: 0.002, flutter: 0 }) }, 35, 190, 0);
+      SP.tree = mkSpecies('pine', 3, (i, l) => pineTree(seedRnd(), { H: 22 + i * 5.5, R: 0.45 + i * 0.08, lod: l, slim: [0.85, 1.05, 1.25][i], bare: [0.22, 0.36, 0.48][i], lean: [0.01, 0.02, 0.032][i] }), { bark: pineBark(), leaf: leafMat('needle', PAL.pine, { snow, sway: 0.0003, flutter: 0.0 }) }, 50, treeFar, 64);
+      SP.sapling = mkSpecies('pineS', 2, (i, l) => pineTree(seedRnd(), { H: 7 + i * 3, R: 0.16, lod: l, bare: 0.08, slim: 1.1 }), { bark: redBark(), leaf: leafMat('needle', PAL.pine, { snow, sway: 0.002, flutter: 0 }) }, 35, 190, 0);
       break;
     }
     case 'autumn': {
-      const mk = (pal: string[]) => mkSpecies('aut', 2, (i, l) => broadTree(seedRnd(), { H: 18 + i * 3, R: 0.5 + i * 0.08, crown: 8 + i, nb: 8, cards: 120, csize: 3.8, lod: l, shape: i ? 'spread' : 'round', fork: i === 1 }), { bark: oakBark(), leaf: leafMat('broad', pal) }, 45, treeFar, 52);
-      SP.tree = mk(PAL.yellow); SP.tree2 = mk(PAL.orange); SP.tree3 = mk(PAL.red); SP.tree4 = mk(PAL.brown);
-      SP.sapling = mkSpecies('sap', 2, (i, l) => broadTree(seedRnd(), { H: 6 + i * 1.5, R: 0.14, crown: 2.8, nb: 5, cards: 40, csize: 1.9, lod: l }), { bark: oakBark(), leaf: leafMat('broad', PAL.orange) }, 35, 190, 0);
+      const mk = (pal: string[], bk: THREE.Material) => mkSpecies('aut', 2, (i, l) => broadTree(seedRnd(), { H: 18 + i * 3, R: 0.5 + i * 0.08, crown: 8 + i, nb: 8, cards: 120, csize: 3.8, lod: l, shape: i ? 'spread' : 'round', fork: i === 1 }), { bark: bk, leaf: leafMat('broad', pal) }, 50, treeFar, 64);
+      SP.tree = mk(PAL.yellow, birchBark()); SP.tree2 = mk(PAL.orange, oakBark()); SP.tree3 = mk(PAL.red, redBark()); SP.tree4 = mk(PAL.brown, ashBark());
+      SP.sapling = mkSpecies('sap', 2, (i, l) => broadTree(seedRnd(), { H: 6 + i * 1.5, R: 0.14, crown: 2.8, nb: 5, cards: 40, csize: 1.9, lod: l }), { bark: mossBark(), leaf: leafMat('broad', PAL.orange) }, 35, 190, 0);
       break;
     }
     case 'coast':
@@ -624,7 +624,7 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       SP.banana = mkSpecies('banana', 2, (_, l) => bananaPlant(seedRnd(), { lod: l }), { bark: barkMat('barkTrop', 0.01), leaf: leafMat('banana', PAL.banana, { sway: 0.02, flutter: 0.05, rough: 0.35 }) }, 28, ugFar + 15, 0);
       break;
     case 'urban':
-      SP.tree = mkSpecies('oak', 2, (i, l) => broadTree(seedRnd(), { H: 10 + i * 3, R: 0.3 + i * 0.05, crown: 5, nb: 6, cards: 70, csize: 3, lod: l }), { bark: oakBark(), leaf: leafMat('broad', PAL.bush) }, 45, 340, 52);
+      SP.tree = mkSpecies('oak', 2, (i, l) => broadTree(seedRnd(), { H: 10 + i * 3, R: 0.3 + i * 0.05, crown: 5, nb: 6, cards: 70, csize: 3, lod: l }), { bark: ashBark(), leaf: leafMat('broad', PAL.bush) }, 45, 340, 52);
       break;
     case 'desert': break;
   }
@@ -654,12 +654,12 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     const bush2Pal = { mudForest: PAL.olive, jungle: PAL.tropMid, pine: PAL.olive, autumn: PAL.brown, desert: PAL.dry, snow: PAL.snowB, coast: PAL.olive, urban: PAL.olive }[bio];
     SP.bush2 = mkSpecies('bush2', 3, (i, l) => bushPlant(seedRnd(), { size: bio === 'desert' ? 0.6 + i * 0.25 : 1.6 + i * 0.5, lod: l, n: 18 }), { bark: barkMat('barkOak', 0.006), leaf: leafMat('bush', bush2Pal, { sway: 0.01, flutter: 0.03, alpha: 0.45 }) }, 28, ugFar + 5, 0);
     if ((bio === 'autumn' || bio === 'pine') && !SP.fern) SP.fern = mkSpecies('fern', 3, (_, l) => fernPlant(seedRnd(), { n: 10, len: 1.05, w: 0.2, lod: l, lift: 0.05 }), { leaf: leafMat('fern', bio === 'pine' ? PAL.fern : PAL.fernA, { sway: 0.015, flutter: 0.02, alpha: 0.44 }) }, 22, ugFar, 0);
-    if (bio === 'mudForest') SP.tree2 = mkSpecies('beech', 3, (i, l) => broadTree(seedRnd(), { H: 26 + i * 3, R: 0.4 + i * 0.05, crown: 6 + i * 0.4, nb: 8, cards: 130, csize: 3.0, lod: l, shape: 'columnar' }), { bark: oakBark(), leaf: leafMat('broad', PAL.oakLight) }, 45, treeFar, 52);
-    if (bio === 'jungle') SP.tree2 = mkSpecies('fig', 3, (i, l) => broadTree(seedRnd(), { H: 22 + i * 3, R: 0.6 + i * 0.06, crown: 9, nb: 7, cards: 120, csize: 4.4, lod: l, shape: 'umbrella', lianas: true, buttress: true }), { bark: barkMat('barkTrop', 0.0004), leaf: leafMat('broad', PAL.tropMid, { sway: 0.0003 }) }, 48, treeFar, 52);
-    if (bio === 'coast') SP.tree2 = mkSpecies('acacia', 3, (i, l) => broadTree(seedRnd(), { H: 9 + i * 2, R: 0.28, crown: 5.2, nb: 7, cards: 60, csize: 2.7, lod: l, shape: 'umbrella' }), { bark: barkMat('barkTrop', 0.0008), leaf: leafMat('broad', PAL.olive) }, 45, 300, 48);
-    if (bio === 'pine') SP.tree2 = mkSpecies('birch', 2, (i, l) => broadTree(seedRnd(), { H: 12 + i * 2, R: 0.2, crown: 4, nb: 7, cards: 70, csize: 2.3, lod: l, shape: 'ovoid' }), { bark: oakBark(), leaf: leafMat('broad', PAL.birch) }, 42, 260, 48);
+    if (bio === 'mudForest') SP.tree2 = mkSpecies('beech', 3, (i, l) => broadTree(seedRnd(), { H: 26 + i * 3, R: 0.4 + i * 0.05, crown: 6 + i * 0.4, nb: 8, cards: 130, csize: 3.0, lod: l, shape: 'columnar' }), { bark: ashBark(), leaf: leafMat('broad', PAL.oakLight) }, 50, treeFar, 64);
+    if (bio === 'jungle') SP.tree2 = mkSpecies('fig', 3, (i, l) => broadTree(seedRnd(), { H: 22 + i * 3, R: 0.6 + i * 0.06, crown: 9, nb: 7, cards: 120, csize: 4.4, lod: l, shape: 'umbrella', lianas: true, buttress: true }), { bark: barkMat('barkRed', 0.0004), leaf: leafMat('broad', PAL.tropMid, { sway: 0.0003 }) }, 52, treeFar, 64);
+    if (bio === 'coast') SP.tree2 = mkSpecies('acacia', 3, (i, l) => broadTree(seedRnd(), { H: 9 + i * 2, R: 0.28, crown: 5.2, nb: 7, cards: 60, csize: 2.7, lod: l, shape: 'umbrella' }), { bark: ashBark(), leaf: leafMat('broad', PAL.olive) }, 45, 300, 48);
+    if (bio === 'pine') SP.tree2 = mkSpecies('birch', 2, (i, l) => broadTree(seedRnd(), { H: 12 + i * 2, R: 0.2, crown: 4, nb: 7, cards: 70, csize: 2.3, lod: l, shape: 'ovoid' }), { bark: birchBark(), leaf: leafMat('broad', PAL.birch) }, 45, 260, 48);
     if (bio === 'desert') SP.acacia = mkSpecies('acacia', 3, (i, l) => broadTree(seedRnd(), { H: 7 + i * 1.8, R: 0.26, crown: 4.4, nb: 7, cards: 55, csize: 2.5, lod: l, shape: 'umbrella' }), { bark: oakBark(), leaf: leafMat('broad', PAL.acacia, { sway: 0.0008 }) }, 48, 360, 48);
-    if (bio === 'desert' || bio === 'mudForest' || bio === 'autumn' || bio === 'pine') SP.dead = mkSpecies('snag', 2, (i, l) => broadTree(seedRnd(), { H: (bio === 'desert' ? 6 : 13) + i * 3, R: 0.3 + i * 0.05, crown: bio === 'desert' ? 3.6 : 5.5, nb: 8, cards: 0, csize: 1, lod: l, shape: 'spread', dead: true }), { bark: oakBark() }, 42, 240, 45);
+    if (bio === 'desert' || bio === 'mudForest' || bio === 'autumn' || bio === 'pine') SP.dead = mkSpecies('snag', 2, (i, l) => broadTree(seedRnd(), { H: (bio === 'desert' ? 6 : 13) + i * 3, R: 0.3 + i * 0.05, crown: bio === 'desert' ? 3.6 : 5.5, nb: 8, cards: 0, csize: 1, lod: l, shape: 'spread', dead: true }), { bark: ashBark() }, 42, 240, 45);
   }
 
   // ───── sub-bosque: ferns grandes, cogumelos, flores, musgo, folhas secas e galhos caídos ─────

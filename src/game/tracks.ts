@@ -53,7 +53,7 @@ export const TRACKS: TrackDef[] = [
     road: { layers: ['mud', 'dirt', 'forestFloor', 'gravel'], types: [0, 1, 7, 2], plan: [[0, 0.55, 0.45, 0], [0.3, 0.95, 0.05, 0], [0.6, 0.55, 0.25, 0.2], [1, 0.85, 0.15, 0]], rut: 1, wet: 0.85, scale: [3.2, 3.5, 3, 2.2] },
     ground: { layers: ['forestFloor', 'mud', 'rock', 'grass'], types: [7, 0, 9, 7], scale: [3.5, 3.2, 4, 3], rockS: [0.55, 0.9], l3: { mode: 'noise', a: 0.58, b: 0.7 }, l1: { f: 0.02, thr: 0.5 }, wet: 0.4 },
     relief: { kind: 'hills', amp: 20, freq: 0.0042 },
-    env: { sunAz: 215, sunEl: 24, sunColor: 0xffe0ad, sunI: 3.4, zenith: 0x4c6882, horizon: 0x9aa498, fog: 0x7a8890, fogD: 0.0011, hfD: 0.0022, hfFall: 0.06, hfBase: -5, cover: 0.55, cloudDark: 0.4, exposure: 0.95, bloom: 0.28, shafts: 0.6, weather: 'mist', weatherI: 0.35, wind: 0.4, envI: 0.78 },
+    env: { sunAz: 215, sunEl: 28, sunColor: 0xffe4b8, sunI: 3.7, zenith: 0x4c6882, horizon: 0x9aa498, fog: 0x7a8890, fogD: 0.001, hfD: 0.002, hfFall: 0.06, hfBase: -5, cover: 0.55, cloudDark: 0.35, exposure: 1.04, bloom: 0.28, shafts: 0.85, weather: 'mist', weatherI: 0.35, wind: 0.4, envI: 0.82 },
   },
   {
     ...common, id: 2, key: 'jungle', name: 'Selva Tropical', sub: 'Terra vermelha · riachos e cachoeiras', biome: 'jungle', diff: 4,
