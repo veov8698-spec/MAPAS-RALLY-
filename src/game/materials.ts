@@ -215,6 +215,7 @@ vec4 hs=vec4(n0.a,n1.a,n2.a,n3.a);
 vec4 ww=pow(max(vSplat,vec4(0.0))*(0.3+hs)+1e-4, vec4(2.2)); ww/=dot(ww,vec4(1.0));
 vec3 alb=a0.rgb*ww.x+a1.rgb*ww.y+a2.rgb*ww.z+a3.rgb*ww.w;
 float rgh=a0.a*ww.x+a1.a*ww.y+a2.a*ww.z+a3.a*ww.w;
+float baseRgh=rgh;
 gNTS=mix(vec3(0.0,0.0,1.0), (n0.rgb*ww.x+n1.rgb*ww.y+n2.rgb*ww.z+n3.rgb*ww.w)*2.0-1.0, nearNrm);
 gH=dot(hs,ww);
 float macro=fbm2(wp*0.011);
@@ -246,13 +247,25 @@ float defDisp=-defS.r*0.16+defS.g*0.065;
 float wetM=clamp(uWet+(macro-0.5)*0.7+rutM*0.5+defS.b*0.5,0.0,1.0);
 alb*=mix(1.0,0.56,wetM*wetM*0.9);
 alb=mix(alb,alb*0.52,defS.b*0.65);
-rgh=mix(rgh,rgh*0.45,wetM*0.9);
+#ifdef ROAD
+ rgh=mix(rgh,rgh*0.45,wetM*0.9);
+#else
+ // Terra úmida continua fosca entre as poças; só a água acumulada ganha especular intenso.
+ rgh=mix(rgh,rgh*0.68,wetM*0.75);
+#endif
 rgh=mix(rgh,min(rgh,0.22),defS.b*(0.2+0.65*max(uWet,uPuddle)));
 alb=mix(alb,uWetCol,pud*0.75);
 rgh=mix(rgh,0.16,pud);
 gNTS=normalize(mix(gNTS,vec3(0.0,0.0,1.0),clamp(pud+defS.r*0.35,0.0,1.0)));
 gPud=pud;
-gRough=clamp(rgh,0.03,1.0);
+#ifdef ROAD
+ gRough=clamp(rgh,0.08,1.0);
+#else
+ // Piso de rugosidade específico por material: preserva gelo, sem transformar laterais de terra em espelho.
+ float roughFloor=mix(0.52,0.12,1.0-smoothstep(0.12,0.35,baseRgh));
+ roughFloor=mix(roughFloor,0.08,pud);
+ gRough=clamp(max(rgh,roughFloor),0.08,1.0);
+#endif
 gH=gH*0.03+rutH-pud*0.02+defDisp*0.6;
 vec3 cloudWP=vWPos+uSunDir*max(0.0,(1800.0-vWPos.y)/max(uSunDir.y,0.15));
 alb*=1.0-uCloudShadow*cloudDensity(cloudWP.xz);

@@ -198,7 +198,7 @@ export class Game {
     });
     if (this.disposed) return;
     const wetCol = { mudForest: 0x2a1d12, jungle: 0x4a2216, pine: 0x30343a, autumn: 0x2e2012, desert: 0x6a4a28, snow: 0x7a8a98, coast: 0x3a2a1c, urban: 0x0d0f12 }[def.biome];
-    const gMat = makeSplatMaterial(def.ground.layers, { tile: def.ground.scale, wet: def.ground.wet, puddle: def.ground.wet > 0.3 ? 0.5 : 0, wetColor: wetCol, envI: e.envI, tint: sty.groundTint });
+    const gMat = makeSplatMaterial(def.ground.layers, { tile: def.ground.scale, wet: def.ground.wet, puddle: def.ground.wet > 0.3 ? 0.5 : 0, wetColor: wetCol, envI: e.envI * 0.62, tint: sty.groundTint });
     await this.yieldUI(39, 'Agente 02 · Aplicando materiais da estrada e superfícies');
     const rMat = makeSplatMaterial(def.road.layers, { road: true, tile: def.road.scale, rut: def.road.rut, wet: def.road.wet, puddle: def.road.wet, wetColor: wetCol, envI: e.envI, tint: sty.roadTint });
     rMat.polygonOffset = true; rMat.polygonOffsetFactor = -2; rMat.polygonOffsetUnits = -2;
