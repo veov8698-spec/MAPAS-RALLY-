@@ -28,13 +28,14 @@ export interface Hud {
 }
 export interface QualityCfg { pr: number; shadow: number; veg: number; msaa: number }
 export const QUALITY: Record<string, QualityCfg> = {
-  low: { pr: 0.85, shadow: 512, veg: 0.45, msaa: 0 },
-  med: { pr: 1, shadow: 1024, veg: 0.6, msaa: 0 },
-  high: { pr: 1.25, shadow: 1536, veg: 0.85, msaa: 0 },
+  low: { pr: 0.85, shadow: 1024, veg: 0.45, msaa: 0 },
+  med: { pr: 1, shadow: 2048, veg: 0.62, msaa: 2 },
+  high: { pr: 1.25, shadow: 2048, veg: 0.85, msaa: 4 },
+  ultra: { pr: 1.5, shadow: 3072, veg: 1.0, msaa: 4 },
 };
 
 const GRADE = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uExposure: { value: 1 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uShafts: { value: 0 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1.08 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, uAspect: { value: 1 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, uExposure: { value: 1 }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uShafts: { value: 0 }, uSpeed: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1.0 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, uAspect: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; uniform float uExposure; uniform vec2 uSun; uniform float uShafts; uniform float uSpeed; uniform float uTime; uniform float uSat; uniform vec3 uWarm; uniform float uAspect; varying vec2 vUv;
 float lum(vec3 c){ return dot(c,vec3(0.2126,0.7152,0.0722)); }
@@ -60,9 +61,12 @@ void main(){
   }
   col*=uExposure*uWarm;
   col=aces(col);
-  float l=lum(col); col=mix(vec3(l),col,uSat);
-  col=pow(col,vec3(0.97));
-  float v=1.0-smoothstep(0.3,0.95,length(c*vec2(uAspect,1.0))*1.15); col*=mix(0.62,1.0,v);
+  float l=lum(col);
+  // gradação de cinema: sombras frias/esverdeadas, altas luzes quentes, curva S moderada, dessaturação nas sombras
+  col*=mix(vec3(0.93,1.0,0.985),vec3(1.035,1.0,0.935),smoothstep(0.08,0.65,l));
+  col=mix(col,col*col*(3.0-2.0*col),0.32);
+  col=mix(vec3(lum(col)),col,uSat*(0.84+0.26*smoothstep(0.0,0.45,l)));
+  float v=1.0-smoothstep(0.3,0.95,length(c*vec2(uAspect,1.0))*1.15); col*=mix(0.66,1.0,v);
   col+= (hash(uv*vec2(1920.0,1080.0)+uTime)-0.5)*0.014;
   col=pow(max(col,0.0),vec3(1.0/2.2));
   gl_FragColor=vec4(col,1.0);
@@ -151,7 +155,7 @@ export class Game {
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(128, 128), e.bloom * 0.42, 0.5, 1.45);
-    this.bloom.enabled = this.quality === 'high' && e.bloom > 0.05;
+    this.bloom.enabled = (this.quality === 'high' || this.quality === 'ultra') && e.bloom > 0.05;
     this.composer.addPass(this.bloom);
     this.grade = new ShaderPass(GRADE); const sty = STYLES[def.biome]; this.grade.uniforms.uSat.value = sty.sat; this.grade.uniforms.uWarm.value.set(sty.warm[0], sty.warm[1], sty.warm[2]); this.grade.uniforms.uExposure.value = e.exposure; this.grade.uniforms.uShafts.value = e.shafts; this.composer.addPass(this.grade);
     this.resize();

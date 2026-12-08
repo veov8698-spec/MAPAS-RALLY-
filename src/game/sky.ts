@@ -97,8 +97,8 @@ export class Sky {
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
     sc.left = -62; sc.right = 62; sc.top = 62; sc.bottom = -62; sc.near = 1; sc.far = 480;
-    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.45;
-    this.hemi = new THREE.HemisphereLight(e.zenith, e.fog, def.biome === 'snow' ? 0.65 : 0.54);
+    this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.45; this.sun.shadow.radius = 2.5;
+    this.hemi = new THREE.HemisphereLight(e.zenith, e.fog, def.biome === 'snow' ? 0.65 : (def.biome === 'mudForest' || def.biome === 'jungle' || def.biome === 'pine' || def.biome === 'autumn') ? 0.4 : 0.54);
   }
   async loadHDRI(renderer: THREE.WebGLRenderer): Promise<THREE.Texture | null> {
     const fileMap: Record<string, string> = { jungle: 'dayClouds114', coast: 'dayClouds114' };

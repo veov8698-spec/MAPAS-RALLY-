@@ -122,8 +122,8 @@ export function buildRoad(def: TrackDef, reliefFn?: (x: number, z: number) => nu
   const wn = new Noise(def.seed + 404);
   const endFade = (j: number) => Math.min(1, (j * ds) / 70, ((m - 1 - j) * ds) / 70);
   for (let j = 0; j < m; j++) {
-    const nv = 0.62 * wn.fbm(j * 0.03, 3.1, 3) + 0.38 * wn.n2(j * 0.09, 9.7);
-    S[j].w = def.width * (1 + st.widthVar * clamp(nv * 1.7, -1, 1) * endFade(j));
+    const nv = 0.7 * wn.fbm(j * 0.011, 3.1, 2) + 0.3 * wn.n2(j * 0.03, 9.7);
+    S[j].w = def.width * (1 + st.widthVar * clamp(nv * 1.35, -1, 1) * endFade(j));
   }
   // relevo seguido (dunas) + limitador de rampa
   if (def.follow > 0 && reliefFn) {

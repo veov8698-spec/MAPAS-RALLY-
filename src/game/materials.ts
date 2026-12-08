@@ -318,10 +318,14 @@ export function addWind(m: THREE.Material, sway: number, flutter = 0) {
  vec3 ipw = modelMatrix[3].xyz;
 #endif
 float wph = dot(ipw.xz, vec2(0.31,0.23));
-float wsw = sin(uTime*1.25 + wph)*0.6 + sin(uTime*2.7 + wph*1.9)*0.4;
+float wrn = fract(sin(dot(ipw.xz, vec2(12.9898,78.233)))*43758.5453);
+float wfr = 0.78 + 0.46*wrn;
+float wan = (wrn-0.5)*0.9 + sin(uTime*0.23 + ipw.z*0.013)*0.35;
+vec2 wdir = mat2(cos(wan), sin(wan), -sin(wan), cos(wan)) * uWindDir;
+float wsw = sin(uTime*1.25*wfr + wph)*0.6 + sin(uTime*2.7*wfr + wph*1.9)*0.4;
 float wgu = 0.65 + 0.35*sin(uTime*0.35 + ipw.x*0.01);
 float whh = max(position.y, 0.0);
-transformed.xz += uWindDir * wsw * wgu * uWindK * ${sway.toFixed(6)} * whh * whh;
+transformed.xz += wdir * wsw * wgu * uWindK * ${sway.toFixed(6)} * whh * whh;
 ${flutter > 0 ? `transformed += vec3(sin(uTime*7.0+position.x*3.1+position.z*2.3+wph), sin(uTime*6.0+position.y*2.7+wph*1.3), cos(uTime*8.0+position.z*3.7+wph)) * uWindK * ${flutter.toFixed(5)};` : ''}`);
   };
   const base = m.customProgramCacheKey?.bind(m);

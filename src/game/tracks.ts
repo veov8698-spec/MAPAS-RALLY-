@@ -1,4 +1,4 @@
-import { mulberry32 } from './noise';
+import { rallyStage } from './stage';
 
 // ───────────────────────── Tipos ─────────────────────────
 export type Cmd = { k: 'S'; len: number; g: number } | { k: 'T'; ang: number; r: number; g: number };
@@ -26,43 +26,15 @@ export interface TrackDef {
 }
 
 // ───────────────────────── Gerador de percurso ─────────────────────────
-const S = (len: number, g = 0): Cmd => ({ k: 'S', len, g });
-const T = (ang: number, r: number, g = 0): Cmd => ({ k: 'T', ang, r, g });
-const U = (side: number, r: number, gap: number, g = 0): Cmd[] => [T(side * 90, r, g), S(gap, g), T(side * 90, r, g)];
-
+/**
+ * Gerador de especiais de rally (ver stage.ts). Mantém a assinatura antiga para preservar as 8 definições de pista:
+ * `targets` = comprimentos das zonas, `lg` = rampa (%) de cada zona, `st` = personalidade das curvas.
+ * Parâmetros uR/uGap/u0 (retornos em U do antigo gerador) foram aposentados — o novo gerador decide onde "voltar".
+ */
 interface LaneStyle { rMin: number; rMax: number; aMin: number; aMax: number; sMin: number; sMax: number; mMax: number; g: number; gv: number }
-
-function lane(rnd: () => number, target: number, st: LaneStyle): Cmd[] {
-  const out: Cmd[] = [];
-  let prog = 0, flip = rnd() < 0.5 ? 1 : -1, guard = 0;
-  const G = () => st.g + (rnd() - 0.5) * 2 * st.gv;
-  while (guard++ < 80) {
-    const gap = st.sMin + rnd() * (st.sMax - st.sMin);
-    const r = st.rMin + rnd() * (st.rMax - st.rMin);
-    const a = st.aMin + rnd() * (st.aMax - st.aMin);
-    const mid = rnd() < 0.45 ? 6 + rnd() * st.mMax : 0;
-    const r2 = r * (0.8 + rnd() * 0.5);
-    const rad = (a * Math.PI) / 180;
-    const p = gap + r * Math.sin(rad) + mid * Math.cos(rad) + r2 * Math.sin(rad);
-    if (prog + p + 30 > target) break;
-    out.push(S(gap, G()), T(flip * a, r, G()));
-    if (mid) out.push(S(mid, G()));
-    out.push(T(-flip * a, r2, G()));
-    prog += p; flip = -flip;
-  }
-  out.push(S(Math.max(12, target - prog), G()));
-  return out;
-}
-
-function meander(seed: number, targets: number[], st: LaneStyle, uR: number, uGap: number, u0: number, lg: number[], lead = 36, tail = 60): Cmd[] {
-  const rnd = mulberry32(seed);
-  const out: Cmd[] = [S(lead, 0)];
-  targets.forEach((t, i) => {
-    out.push(...lane(rnd, t, { ...st, g: lg[i % lg.length] }));
-    if (i < targets.length - 1) out.push(...U(u0 * (i % 2 ? -1 : 1), uR, uGap, lg[i % lg.length] * 0.5));
-  });
-  out.push(S(tail, 0));
-  return out;
+function meander(seed: number, targets: number[], st: LaneStyle, _uR: number, _uGap: number, _u0: number, lg: number[], lead = 36, tail = 60): Cmd[] {
+  const grid = st.aMin === 90 && st.aMax === 90;
+  return rallyStage(seed, targets, st, lg, lead, tail, { grid });
 }
 
 const common = { shoulder: 1.6, narrow: [] as Range[], tilts: [] as Range[], lakes: [] as Lake[], follow: 0, maxGrade: 0.13, waterKind: 'murky' as WaterKind, pit: 5 };
@@ -81,7 +53,7 @@ export const TRACKS: TrackDef[] = [
     road: { layers: ['mud', 'dirt', 'forestFloor', 'gravel'], types: [0, 1, 7, 2], plan: [[0, 0.55, 0.45, 0], [0.3, 0.95, 0.05, 0], [0.6, 0.55, 0.25, 0.2], [1, 0.85, 0.15, 0]], rut: 1, wet: 0.85, scale: [3.2, 3.5, 3, 2.2] },
     ground: { layers: ['forestFloor', 'mud', 'rock', 'grass'], types: [7, 0, 9, 7], scale: [3.5, 3.2, 4, 3], rockS: [0.55, 0.9], l3: { mode: 'noise', a: 0.58, b: 0.7 }, l1: { f: 0.02, thr: 0.5 }, wet: 0.4 },
     relief: { kind: 'hills', amp: 20, freq: 0.0042 },
-    env: { sunAz: 215, sunEl: 24, sunColor: 0xffe0ad, sunI: 3.4, zenith: 0x4c6882, horizon: 0x9aa498, fog: 0x7a8890, fogD: 0.0011, hfD: 0.0022, hfFall: 0.06, hfBase: -5, cover: 0.55, cloudDark: 0.4, exposure: 1.06, bloom: 0.28, shafts: 0.55, weather: 'mist', weatherI: 0.35, wind: 0.4, envI: 1.0 },
+    env: { sunAz: 215, sunEl: 24, sunColor: 0xffe0ad, sunI: 3.4, zenith: 0x4c6882, horizon: 0x9aa498, fog: 0x7a8890, fogD: 0.0011, hfD: 0.0022, hfFall: 0.06, hfBase: -5, cover: 0.55, cloudDark: 0.4, exposure: 0.95, bloom: 0.28, shafts: 0.6, weather: 'mist', weatherI: 0.35, wind: 0.4, envI: 0.78 },
   },
   {
     ...common, id: 2, key: 'jungle', name: 'Selva Tropical', sub: 'Terra vermelha · riachos e cachoeiras', biome: 'jungle', diff: 4,
@@ -95,7 +67,7 @@ export const TRACKS: TrackDef[] = [
     road: { layers: ['dirtRed', 'mudRed', 'grass', 'mud'], types: [1, 0, 7, 0], plan: [[0, 0.8, 0.2, 0], [0.25, 0.4, 0.6, 0], [0.55, 0.7, 0.1, 0.2], [1, 0.5, 0.5, 0]], rut: 0.75, wet: 0.42, scale: [3.2, 3.2, 2.6, 3.2] },
     ground: { layers: ['grass', 'mudRed', 'rock', 'forestFloor'], types: [7, 0, 9, 7], scale: [3, 3.2, 4, 3.5], rockS: [0.6, 0.95], l3: { mode: 'noise', a: 0.55, b: 0.68 }, l1: { f: 0.015, thr: 0.5 }, wet: 0.25 },
     relief: { kind: 'hills', amp: 14, freq: 0.0038 },
-    env: { sunAz: 160, sunEl: 42, sunColor: 0xfff3d8, sunI: 3.0, zenith: 0x4b82b4, horizon: 0xbfd5cf, fog: 0x7a9488, fogD: 0.001, hfD: 0.0024, hfFall: 0.055, hfBase: -4, cover: 0.55, cloudDark: 0.35, exposure: 0.96, bloom: 0.3, shafts: 0.5, weather: 'rain', weatherI: 0.35, wind: 0.5, envI: 0.9 },
+    env: { sunAz: 160, sunEl: 42, sunColor: 0xfff3d8, sunI: 3.0, zenith: 0x4b82b4, horizon: 0xbfd5cf, fog: 0x7a9488, fogD: 0.001, hfD: 0.0024, hfFall: 0.055, hfBase: -4, cover: 0.55, cloudDark: 0.35, exposure: 0.92, bloom: 0.3, shafts: 0.55, weather: 'rain', weatherI: 0.35, wind: 0.5, envI: 0.72 },
   },
   {
     ...common, id: 3, key: 'pine', name: 'Serra dos Pinheiros', sub: 'Cascalho · subidas íngremes e cotovelos', biome: 'pine', diff: 5,
@@ -108,7 +80,7 @@ export const TRACKS: TrackDef[] = [
     road: { layers: ['gravel', 'dirtPacked', 'needles', 'rock'], types: [2, 1, 7, 9], plan: [[0, 0.8, 0.2, 0], [0.4, 0.6, 0.3, 0.1], [0.7, 0.85, 0.05, 0.1], [1, 0.7, 0.3, 0]], rut: 0.2, wet: 0.1, scale: [2.4, 3.2, 2.6, 3.5] },
     ground: { layers: ['needles', 'gravel', 'rock', 'grass'], types: [7, 2, 9, 7], scale: [3.5, 2.4, 4.5, 3], rockS: [0.45, 0.8], l3: { mode: 'noise', a: 0.6, b: 0.72 }, l1: { f: 0.012, thr: 0.55 }, wet: 0 },
     relief: { kind: 'mountain', amp: 34, freq: 0.0032 },
-    env: { sunAz: 150, sunEl: 26, sunColor: 0xffdfb8, sunI: 3.6, zenith: 0x3f6fa6, horizon: 0xc2d0db, fog: 0x9bb0c0, fogD: 0.0012, hfD: 0.0035, hfFall: 0.04, hfBase: -14, cover: 0.5, cloudDark: 0.3, exposure: 1.04, bloom: 0.35, shafts: 0.7, weather: 'mist', weatherI: 0.25, wind: 0.5, envI: 1.05 },
+    env: { sunAz: 150, sunEl: 26, sunColor: 0xffdfb8, sunI: 3.3, zenith: 0x3f6fa6, horizon: 0xb4c0cc, fog: 0x8ea0b0, fogD: 0.0013, hfD: 0.0035, hfFall: 0.04, hfBase: -14, cover: 0.5, cloudDark: 0.3, exposure: 0.95, bloom: 0.35, shafts: 0.7, weather: 'mist', weatherI: 0.25, wind: 0.5, envI: 1.05 },
   },
   {
     ...common, id: 4, key: 'autumn', name: 'Outono Dourado', sub: 'Entardecer · folhas ao vento · curvas rápidas', biome: 'autumn', diff: 3,

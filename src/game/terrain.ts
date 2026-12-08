@@ -124,6 +124,12 @@ export class Terrain {
       // ── Agente 02: relevo orgânico — ondulações, rugosidade fina e ravinas de erosão (longe da pista) ──
       const farK = smooth(8, 30, d), gK = smooth(14, 45, d);
       h += (this.noise2.fbm(x * 0.022 + 3, z * 0.022 - 7, 3) * st.macro + this.noise.fbm(x * 0.13, z * 0.13, 2) * st.micro + this.noise.n2(x * 0.45, z * 0.45) * st.micro * 0.35) * (0.2 + 0.8 * farK);
+      // colinas rolantes (~120 m), pequenos morros e depressões — tudo atenuado perto da pista para não prejudicar o traçado
+      { const nearK = 0.25 + 0.75 * smooth(10, 48, d);
+        h += this.noise.fbm(x * 0.0085 + 31, z * 0.0085 - 12, 3) * st.macro * 2.7 * nearK;
+        h += (this.noise2.ridged(x * 0.013 + 4, z * 0.013 - 9, 3) - 0.42) * st.macro * 2.4 * smooth(14, 55, d);
+        // taludes e degraus suaves (terraços irregulares de encosta)
+        const tr = this.noise.n2(x * 0.017 - 40, z * 0.017 + 22) * 3.2; h += (tr - Math.floor(tr) - 0.5) * 0.34 * st.macro * smooth(20, 70, d); }
       let gc = 0;
       if (st.gully > 0.05 && gK > 0) {
         // ravinas largas e rasas, concentradas em zonas (máscara de baixa frequência) — wadis/drenagens naturais

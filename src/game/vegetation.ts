@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Noise, clamp, lerp, smooth } from './noise';
+import { Noise, clamp, lerp, smooth, mulberry32 } from './noise';
 import { getLeafMaps, getPBR } from './textures';
 import type { LeafKind } from './textures';
 import { makeStd, addWind, G } from './materials';
@@ -137,9 +137,12 @@ const SHAPE: Record<Shape, { trunk: number; el: [number, number]; len: [number, 
 // ═════════════ Árvore folhosa (carvalho / faia / tropical gigante / acácia / árvore morta) ═════════════
 function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; nb: number; cards: number; csize: number; lod: number; buttress?: boolean; lianas?: boolean; shape?: Shape; fork?: boolean; dead?: boolean }): Built {
   const bark = new GB(), leaf = new GB(); const l0 = o.lod === 0;
+  // ── individualidade: cada exemplar tem proporções, tortuosidade e densidade de copa próprias (mesmas sorteios nos 2 LODs) ──
+  o = { ...o }; o.H *= 0.84 + 0.32 * rnd(); o.R *= 0.82 + 0.4 * rnd(); o.crown *= 0.8 + 0.4 * rnd();
+  const crook = rnd() < 0.3 ? 2.4 : 1, sparse = !o.dead && rnd() < 0.22 ? 0.42 + 0.2 * rnd() : 1; if (rnd() < 0.15) o.nb = Math.max(4, o.nb - 2);
   const SH = SHAPE[o.shape ?? 'round'];
   const trunkH = o.H * SH.trunk, seg = l0 ? 11 : 4, sides = l0 ? 18 : 6;
-  const path: V3[] = [], radii: number[] = []; const ph = rnd() * 6.28, sway = o.H * (o.dead ? 0.045 : 0.022) * (0.3 + rnd());
+  const path: V3[] = [], radii: number[] = []; const ph = rnd() * 6.28, sway = o.H * (o.dead ? 0.045 : 0.022) * (0.3 + rnd()) * crook;
   for (let i = 0; i <= seg; i++) {
     const t = i / seg;
     const baseY = -1.1 + t * (trunkH + 1.1);
@@ -188,7 +191,7 @@ function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; 
   }
   tips.push(V(path[seg].x, path[seg].y + o.crown * 0.55, path[seg].z), V(path[seg].x, path[seg].y + o.crown * 0.3, path[seg].z));
   // folhagem volumosa 3D: tufos multi-planos abaulados mais cheios e limpos (sem ruído pontilhado)
-  const ncards = Math.round(o.cards * (l0 ? 0.58 : 0.25)), cs = o.csize * (l0 ? 0.88 : 1.15);
+  const ncards = Math.round(o.cards * sparse * (l0 ? 0.58 : 0.25)), cs = o.csize * (l0 ? 0.88 : 1.15);
   for (let i = 0; i < ncards; i++) {
     const tip = tips[Math.floor(rnd() * tips.length)];
     const c = tip.clone().add(rv(rnd).multiplyScalar(cs * 0.42)); c.y -= SH.droop * rnd() * cs * 0.6;
@@ -214,6 +217,8 @@ function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; 
 // ═════════════ Conífera (tronco alto, raízes ancoradas e ramos 3D volumosos) ═════════════
 function pineTree(rnd: () => number, o: { H: number; R: number; lod: number; slim?: number; bare?: number; lean?: number }): Built {
   const bark = new GB(), leaf = new GB(); const l0 = o.lod === 0;
+  o = { ...o }; o.H *= 0.82 + 0.36 * rnd(); o.R *= 0.85 + 0.35 * rnd(); o.slim = (o.slim ?? 1) * (0.8 + 0.4 * rnd()); o.bare = (o.bare ?? 0.22) * (0.8 + 0.5 * rnd());
+  o.lean = (o.lean ?? 0.015) * (rnd() < 0.25 ? 2.8 : 1);
   const seg = l0 ? 12 : 4, sides = l0 ? 16 : 6; const path: V3[] = [], radii: number[] = [];
   const ph = rnd() * 6.28, lean = o.H * (o.lean ?? 0.015);
   for (let i = 0; i <= seg; i++) {
@@ -355,6 +360,56 @@ function stumpObj(rnd: () => number, o: { R: number; lod: number }): Built {
   return { bark: bark.build(), leaf: null, r: o.R };
 }
 
+// ═════════════ Sub-bosque: cogumelos, flores, musgo, folhas secas, galhos caídos ═════════════
+function mushroomPlant(rnd: () => number, o: { lod: number }): Built {
+  const leaf = new GB(); const n = 3 + Math.floor(rnd() * 5);
+  const caps = [[0.5, 0.34, 0.2], [0.78, 0.7, 0.55], [0.62, 0.45, 0.22], [0.56, 0.2, 0.14]];
+  const sd = o.lod === 0 ? 7 : 5;
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.28, dd = rnd() * 0.3, h = 0.06 + rnd() * 0.13, cr = 0.035 + rnd() * 0.07, cx = Math.cos(a) * dd, cz = Math.sin(a) * dd, ln = (rnd() - 0.5) * 0.05;
+    leaf.tube([V(cx, -0.02, cz), V(cx + ln, h * 0.5, cz), V(cx + ln * 2, h, cz)], [cr * 0.4, cr * 0.3, cr * 0.28], sd, 1, 1, () => 1, false, [0.84, 0.8, 0.68]);
+    const cc = caps[rnd() < 0.15 ? 3 : Math.floor(rnd() * 3)];
+    leaf.tube([V(cx + ln * 2, h * 0.9, cz), V(cx + ln * 2, h * 1.04, cz), V(cx + ln * 2, h * 1.22, cz)], [cr * 0.55, cr * 1.0, cr * 0.3], sd, 1, 1, (t) => 0.8 + 0.2 * t, true, cc);
+  }
+  return { bark: null, leaf: leaf.build(), r: 0 };
+}
+function flowerPlant(rnd: () => number, o: { lod: number; col: number[]; n: number }): Built {
+  const leaf = new GB(); const n = o.lod === 0 ? o.n : Math.ceil(o.n * 0.6);
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.28, dd = rnd() * 0.35, h = 0.22 + rnd() * 0.3, x = Math.cos(a) * dd, z = Math.sin(a) * dd, bx = (rnd() - 0.5) * 0.12, bz = (rnd() - 0.5) * 0.12, pr = 0.028 + rnd() * 0.03;
+    leaf.tube([V(x, -0.02, z), V(x + bx * 0.5, h * 0.5, z + bz * 0.5), V(x + bx, h, z + bz)], [0.009, 0.007, 0.006], 4, 1, 1, () => 1, false, [0.3, 0.5, 0.2]);
+    leaf.tube([V(x + bx, h - 0.004, z + bz), V(x + bx, h + 0.016, z + bz)], [pr, pr * 0.7], 7, 1, 1, () => 1, true, o.col);
+    leaf.tube([V(x + bx, h + 0.012, z + bz), V(x + bx, h + 0.03, z + bz)], [pr * 0.35, pr * 0.2], 5, 1, 1, () => 1, true, [0.9, 0.75, 0.2]);
+  }
+  return { bark: null, leaf: leaf.build(), r: 0 };
+}
+function mossMound(rnd: () => number, o: { lod: number }): Built {
+  const leaf = new GB(); const n = 4 + Math.floor(rnd() * 4), sd = o.lod === 0 ? 8 : 5;
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.28, dd = rnd() * 0.45, r = 0.12 + rnd() * 0.26, x = Math.cos(a) * dd, z = Math.sin(a) * dd, k = 0.8 + 0.4 * rnd(), hh = r * (0.5 + 0.3 * rnd());
+    leaf.tube([V(x, -0.05, z), V(x, hh * 0.55, z), V(x, hh, z)], [r * 0.95, r * 0.8, r * 0.28], sd, 1, 1, (t) => 0.55 + 0.45 * t, true, [0.2 * k, 0.32 * k, 0.1 * k]);
+  }
+  return { bark: null, leaf: leaf.build(), r: 0 };
+}
+function litterPatch(rnd: () => number, o: { lod: number }): Built {
+  const leaf = new GB(); const n = o.lod === 0 ? 9 : 5;
+  for (let i = 0; i < n; i++) {
+    const a = rnd() * 6.28, dd = Math.sqrt(rnd()) * 0.8, s = 0.28 + rnd() * 0.35, th = rnd() * 6.28, sh = 0.62 + 0.4 * rnd();
+    leaf.quad(V(Math.cos(a) * dd, 0.02 + i * 0.003, Math.sin(a) * dd), V(Math.cos(th) * s, 0, Math.sin(th) * s), V(-Math.sin(th) * s, 0, Math.cos(th) * s), UP, [sh, sh, sh]);
+  }
+  return { bark: null, leaf: leaf.build(), r: 0 };
+}
+function branchObj(rnd: () => number, o: { len: number; R: number; lod: number }): Built {
+  const bark = new GB(); const seg = o.lod === 0 ? 6 : 3; const pts: V3[] = [], rr: number[] = []; const bend = (rnd() - 0.5) * 0.6;
+  for (let i = 0; i <= seg; i++) { const t = i / seg; pts.push(V(-o.len / 2 + t * o.len, o.R * 0.7 + Math.sin(t * 3 + 1) * 0.06, Math.sin(t * Math.PI) * bend)); rr.push(o.R * (1 - 0.65 * t)); }
+  bark.tube(pts, rr, o.lod === 0 ? 6 : 4, 2, 2, () => 0.85, true);
+  if (o.lod === 0) for (let i = 0; i < 4; i++) {
+    const t = 0.15 + 0.7 * rnd(), p = pts[Math.round(t * seg)], a = (rnd() < 0.5 ? 1 : -1) * (0.5 + rnd() * 0.7), L = o.len * (0.14 + 0.16 * rnd());
+    bark.tube([V(p.x, p.y, p.z), V(p.x + Math.cos(a) * L * 0.5, p.y + 0.08 + rnd() * 0.1, p.z + Math.sin(a) * L), V(p.x + Math.cos(a) * L, p.y + 0.14 + rnd() * 0.15, p.z + Math.sin(a) * L * 1.5)], [o.R * 0.4, o.R * 0.25, o.R * 0.08], 4, 1, 1, () => 0.8);
+  }
+  return { bark: bark.build(), leaf: null, r: o.R };
+}
+
 // ═════════════ Rochas (deslocamento 3D + cortes planos, UV por projeção) ═════════════
 function rockGeo(seed: number, detail: number): THREE.BufferGeometry {
   const N = new Noise(seed); const g = new THREE.IcosahedronGeometry(1, detail); const p = g.attributes.position;
@@ -386,7 +441,7 @@ function rockGeo(seed: number, detail: number): THREE.BufferGeometry {
 
 // ═════════════ Espécies, materiais e instanciamento ═════════════
 interface Variant { lods: Built[] }
-interface Species { key: string; variants: Variant[]; bark?: THREE.Material; leaf?: THREE.Material; lod0: number; far: number; shadow: number; top?: number }
+interface Species { tintBark?: boolean; key: string; variants: Variant[]; bark?: THREE.Material; leaf?: THREE.Material; lod0: number; far: number; shadow: number; top?: number }
 export interface Placement { x: number; y: number; z: number; s: number; ry: number; v: number; tint: THREE.Color; lean?: V3; leanA?: number; tiltX?: number; tiltZ?: number }
 export interface Collider { x: number; z: number; r: number; soft?: boolean }
 
@@ -431,7 +486,7 @@ class Foliage {
               else if (p.tiltX || p.tiltZ) { q2.setFromEuler(new THREE.Euler(p.tiltX ?? 0, 0, p.tiltZ ?? 0)); q.premultiply(q2); }
               d.position.set(p.x, p.y, p.z); d.quaternion.copy(q); d.scale.set(p.s, p.s * (0.96 + 0.08 * ((i * 7) % 5) / 5), p.s); d.updateMatrix();
               im.setMatrixAt(i, d.matrix);
-              if (kind === 'leaf') { col.copy(p.tint); im.setColorAt(i, col); }
+              if (kind === 'leaf' || sp.tintBark) { col.copy(p.tint); im.setColorAt(i, col); }
             });
             im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
             im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = true; (li === 0 ? g0 : g1).add(im);
@@ -478,7 +533,7 @@ const PAL = {
   yellow: ['#e8c33a', '#f0d050', '#d9a824'], orange: ['#e07a1f', '#d9631a', '#f09030'], red: ['#b3261c', '#c8341f', '#a01c18'], brown: ['#8a5a2a', '#a06a30', '#6e4a24'],
   pine: ['#26472a', '#325a34', '#1f3c23', '#3e6941'], palm: ['#3e842c', '#4e9935', '#317228'], bush: ['#34682b', '#447a34', '#548b3a'], bushA: ['#b8561c', '#c98a2a', '#8a5a2a'],
   dry: ['#8a8452', '#9a9060', '#6d6a40'], snowB: ['#dfe8ee', '#c4d2d8', '#8fa59a'], fern: ['#2d6a2a', '#3f8030', '#2a5a28'], banana: ['#2e7d32'],
-  grass: ['#395224', '#48622b', '#2e451c'], oakLight: ['#3e6326', '#4f762d', '#628836'], olive: ['#58682e', '#697734', '#4a5726'], acacia: ['#7a8a3a', '#8c9a46', '#66783a'], birch: ['#7fa63a', '#98b845', '#6a9632'], grassTall: ['#486429', '#5a7732', '#3a5321'], grassWild: ['#72803a', '#859044', '#5c6d31'], fernA: ['#8a6a2a', '#a07a30', '#6a5a24'], grassD: ['#b8a860', '#a89850', '#c8b870'], grassA: ['#a88a3a', '#9a7a30', '#c09a48'], coastB: ['#3a7a34', '#4e8a3a', '#2f6a2c'],
+  grass: ['#476a26', '#57772d', '#385a1d'], oakLight: ['#3e6326', '#4f762d', '#628836'], olive: ['#58682e', '#697734', '#4a5726'], acacia: ['#7a8a3a', '#8c9a46', '#66783a'], birch: ['#7fa63a', '#98b845', '#6a9632'], grassTall: ['#55702a', '#6a8434', '#42601f'], grassWild: ['#72803a', '#859044', '#5c6d31'], fernA: ['#8a6a2a', '#a07a30', '#6a5a24'], grassD: ['#b8a860', '#a89850', '#c8b870'], grassA: ['#a88a3a', '#9a7a30', '#c09a48'], coastB: ['#3a7a34', '#4e8a3a', '#2f6a2c'],
 };
 
 export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd: () => number, q: number, fogFar: number) {
@@ -486,7 +541,10 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
   const S = road.samples, bio = def.biome;
   const noiseC = new Noise(def.seed + 77);
   const halfNominal = def.width / 2 + def.shoulder;
-  const leafMat = (kind: LeafKind, pal: string[], o: { snow?: boolean; sway?: number; flutter?: number; rough?: number; alpha?: number; tr?: boolean } = {}) => {
+  const natK = bio === 'snow' ? 0.15 : bio === 'autumn' ? 0.5 : 1;
+  const nat = (hex: string) => { const c = new THREE.Color(hex), h = { h: 0, s: 0, l: 0 }; c.getHSL(h); h.s *= 1 - 0.24 * natK; h.l *= 1 - 0.07 * natK; if (h.h > 0.17 && h.h < 0.42) h.h = h.h * 0.94 + 0.012; c.setHSL(h.h, h.s, h.l); return '#' + c.getHexString(); };
+  const leafMat = (kind: LeafKind, pal0: string[], o: { snow?: boolean; sway?: number; flutter?: number; rough?: number; alpha?: number; tr?: boolean } = {}) => {
+    const pal = pal0.map(nat);
     const maps = getLeafMaps(kind, pal, { snow: o.snow, seed: Math.floor(rnd() * 3) });
     const m = new THREE.MeshStandardMaterial({
       map: maps.map,
@@ -497,12 +555,34 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       roughness: o.rough ?? 0.78,
       metalness: 0,
       envMapIntensity: 0.42,
+      alphaToCoverage: true,
     });
     addWind(m, o.sway ?? 0.0005, o.flutter ?? 0.03); if (o.tr !== false) translucent(m); return m;
   };
-  const barkMat = (name: string, sway: number) => { const m = makeStd(name, { vertexColors: true, normalScale: 3.1, color: 0xbeb4a6, rough: 0.94, envI: 0.45 }); addWind(m, sway, 0); return m; };
+  const mossK = ({ mudForest: 0.75, jungle: 0.65, pine: 0.4, autumn: 0.28, coast: 0.1, snow: 0, desert: 0, urban: 0.1 } as Record<string, number>)[bio] ?? 0;
+  const barkMat = (name: string, sway: number) => {
+    const m = makeStd(name, { vertexColors: true, normalScale: 3.1, color: 0xbeb4a6, rough: 0.94, envI: 0.45 }); addWind(m, sway, 0);
+    // musgo na base do tronco e em manchas irregulares (altura do objeto + ruído do próprio tronco)
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, r) => {
+      prev?.(sh, r);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMossP;').replace('#include <project_vertex>', '#include <project_vertex>\nvMossP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMossP;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        { float mn = sin(vMossP.x*7.0+vMossP.z*5.0+vMossP.y*1.3)*0.5+sin(vMossP.z*13.0-vMossP.x*9.0+vMossP.y*2.1)*0.3;
+          float mo = smoothstep(2.4+mn*1.4, 0.0, vMossP.y) * ${mossK.toFixed(2)};
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04,0.062,0.024)*(0.8+0.5*mn), clamp(mo,0.0,0.82)); }`);
+    };
+    const bk = m.customProgramCacheKey?.bind(m); m.customProgramCacheKey = () => (bk ? bk() : '') + '|moss' + mossK;
+    return m;
+  };
+  let curSeed = 1; let spN = 0;
   const mkSpecies = (key: string, nv: number, make: (i: number, lod: number) => Built, mats: { bark?: THREE.Material; leaf?: THREE.Material }, lod0: number, far: number, shadow: number): Species => withTop({
-    key, variants: Array.from({ length: q < 0.8 ? Math.min(nv, 2) : nv }, (_, i) => ({ lods: [make(i, 0), make(i, 1)] })), bark: mats.bark, leaf: mats.leaf, lod0, far, shadow,
+    key, variants: (() => {
+      // variantes extras reutilizam o "molde" (i % nv) com outra semente: diversidade real sem repetir a mesma árvore
+      const mult = q < 0.5 ? 1 : q < 0.8 ? 2 : 3, n = Math.min(nv * mult, q < 0.5 ? nv : q < 0.8 ? 4 : q < 0.95 ? 5 : 7); spN++;
+      return Array.from({ length: n }, (_, i) => { curSeed = (def.seed * 977 + spN * 7919 + i * 104729) >>> 0; return { lods: [make(i % nv, 0), make(i % nv, 1)] }; });
+    })(), bark: mats.bark, leaf: mats.leaf, lod0, far, shadow,
   });
   // altura máxima (para o teste de oclusão por relevo)
   const withTop = (sp: Species): Species => {
@@ -512,7 +592,7 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
   };
   const treeFar = Math.min(fogFar, 380), ugFar = 65;
   const SP: Record<string, Species> = {};
-  const seedRnd = () => rnd;
+  const seedRnd = () => mulberry32(curSeed);
 
   const oakBark = () => barkMat('barkOak', 0.0005), pineBark = () => barkMat('barkPine', 0.0004);
   switch (bio) {
@@ -562,7 +642,7 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
   const rockMat = () => { const m = makeStd(rockName, { vertexColors: true, normalScale: 1.5 }); return m; };
   const rockSpecies = (key: string, scaleDetail: number) => ({
     key, variants: [1, 2, 3, 4].map((i) => ({ lods: [{ bark: rockGeo(def.seed + i * 13 + (key === 'rockL' ? 5 : 0), scaleDetail), leaf: null, r: 1 }, { bark: rockGeo(def.seed + i * 13 + (key === 'rockL' ? 5 : 0), Math.max(1, scaleDetail - 2)), leaf: null, r: 1 }] })),
-    bark: rockMat(), lod0: key === 'rockL' ? 220 : 55, far: key === 'rockS' ? 130 : key === 'rockM' ? 320 : 800, shadow: key === 'rockS' ? 0 : 52,
+    tintBark: true, bark: rockMat(), lod0: key === 'rockL' ? 220 : 55, far: key === 'rockS' ? 130 : key === 'rockM' ? 320 : 800, shadow: key === 'rockS' ? 0 : 52,
   } as Species);
   SP.rockS = rockSpecies('rockS', 3); SP.rockM = rockSpecies('rockM', 3); SP.rockL = rockSpecies('rockL', 4);
 
@@ -580,6 +660,29 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     if (bio === 'pine') SP.tree2 = mkSpecies('birch', 2, (i, l) => broadTree(seedRnd(), { H: 12 + i * 2, R: 0.2, crown: 4, nb: 7, cards: 70, csize: 2.3, lod: l, shape: 'ovoid' }), { bark: oakBark(), leaf: leafMat('broad', PAL.birch) }, 42, 260, 48);
     if (bio === 'desert') SP.acacia = mkSpecies('acacia', 3, (i, l) => broadTree(seedRnd(), { H: 7 + i * 1.8, R: 0.26, crown: 4.4, nb: 7, cards: 55, csize: 2.5, lod: l, shape: 'umbrella' }), { bark: oakBark(), leaf: leafMat('broad', PAL.acacia, { sway: 0.0008 }) }, 48, 360, 48);
     if (bio === 'desert' || bio === 'mudForest' || bio === 'autumn' || bio === 'pine') SP.dead = mkSpecies('snag', 2, (i, l) => broadTree(seedRnd(), { H: (bio === 'desert' ? 6 : 13) + i * 3, R: 0.3 + i * 0.05, crown: bio === 'desert' ? 3.6 : 5.5, nb: 8, cards: 0, csize: 1, lod: l, shape: 'spread', dead: true }), { bark: oakBark() }, 42, 240, 45);
+  }
+
+  // ───── sub-bosque: ferns grandes, cogumelos, flores, musgo, folhas secas e galhos caídos ─────
+  {
+    const flatMat = (rough: number) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0, envMapIntensity: 0.35 });
+    const forestish = bio === 'mudForest' || bio === 'jungle' || bio === 'pine' || bio === 'autumn';
+    if (forestish) {
+      SP.fernL = mkSpecies('fernL', 3, (_, l) => fernPlant(seedRnd(), { n: 15, len: 1.75, w: 0.17, lod: l, lift: 0.08 }), { leaf: leafMat('fern', bio === 'autumn' ? PAL.fernA : PAL.fern, { sway: 0.012, flutter: 0.02, alpha: 0.44 }) }, 24, ugFar + 20, 0);
+      SP.mush = mkSpecies('mush', 3, (_, l) => mushroomPlant(seedRnd(), { lod: l }), { leaf: flatMat(0.6) }, 16, 55, 0);
+      SP.moss = mkSpecies('moss', 3, (_, l) => mossMound(seedRnd(), { lod: l }), { leaf: flatMat(0.95) }, 18, 70, 0);
+      SP.litter = mkSpecies('litter', 3, (_, l) => litterPatch(seedRnd(), { lod: l }), { leaf: leafMat('broad', bio === 'autumn' ? PAL.brown.concat(PAL.orange) : ['#6a4a26', '#7a5a30', '#5a4020'], { sway: 0, flutter: 0, alpha: 0.4, tr: false }) }, 20, 70, 0);
+    }
+    if (bio === 'mudForest' || bio === 'jungle' || bio === 'autumn' || bio === 'coast' || bio === 'pine') {
+      const cols: number[][] = bio === 'jungle' ? [[0.8, 0.35, 0.25], [0.9, 0.75, 0.2], [0.75, 0.5, 0.6]] : [[0.88, 0.88, 0.82], [0.85, 0.72, 0.25], [0.6, 0.5, 0.75], [0.8, 0.5, 0.55]];
+      SP.flower = mkSpecies('flower', 4, (i, l) => flowerPlant(seedRnd(), { lod: l, col: cols[i % cols.length], n: 7 }), { leaf: flatMat(0.7) }, 18, 50, 0);
+    }
+    if (SP.mush) { SP.mush.tintBark = false; }
+    if (bio !== 'urban') {
+      SP.branch = mkSpecies('branch', 3, (i, l) => branchObj(seedRnd(), { len: 2.2 + i * 1.1, R: 0.04 + i * 0.012, lod: l }), { bark: barkMat(bio === 'pine' || bio === 'snow' ? 'barkPine' : 'barkOak', 0) }, 35, 90, 0);
+      SP.branch.tintBark = true;
+    }
+    if (SP.log) SP.log.tintBark = true;
+    if (SP.stump) SP.stump.tintBark = true;
   }
 
   // ───── distribuição ─────
@@ -603,8 +706,15 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     }
     return false;
   };
-  interface Rule { sp: string; n: number; mode: 'road' | 'field'; e0: number; e1: number; slope: number; s: [number, number]; space: number; pw?: number; sp2?: number; clump?: [number, number, number]; hmin?: number; hmax?: number; sink?: number; col?: number; tint?: (r: () => number) => THREE.Color; tilt?: number; moist?: number; maxD?: number }
-  const TREES = new Set(['tree', 'tree2', 'tree3', 'tree4', 'mid', 'palm', 'sapling', 'acacia', 'dead']), SHRUBS = new Set(['bush', 'bush2', 'fern', 'banana']);
+  interface Rule { sp: string; n: number; mode: 'road' | 'field'; e0: number; e1: number; slope: number; s: [number, number]; space: number; pw?: number; sp2?: number; clump?: [number, number, number]; hmin?: number; hmax?: number; sink?: number; col?: number; tint?: (r: () => number) => THREE.Color; tilt?: number; moist?: number; dry?: number; maxD?: number }
+  const TREES = new Set(['tree', 'tree2', 'tree3', 'tree4', 'mid', 'palm', 'sapling', 'acacia', 'dead']), SHRUBS = new Set(['bush', 'bush2', 'fern', 'fernL', 'banana']);
+  // campo de densidade florestal (mata fechada x bosque ralo, em duas escalas) e campo de umidade (baixadas / concavidades)
+  const densAt = (x: number, z: number) => clamp(0.5 + 0.5 * noiseC.fbm(x * 0.0042 + 13, z * 0.0042 - 71, 3), 0, 1) * 0.72 + (0.5 + 0.5 * noiseC.fbm(x * 0.028 - 5, z * 0.028 + 9, 2)) * 0.28;
+  const moistAt = (x: number, z: number) => {
+    const ix = clamp(Math.round((x + 640) / terrain.cell), 0, terrain.N - 1), iz = clamp(Math.round((z + 640) / terrain.cell), 0, terrain.N - 1);
+    return clamp(0.5 + 0.5 * noiseC.fbm(x * 0.012 + 40, z * 0.012, 3) + (1 - terrain.ao[iz * terrain.N + ix]) * 1.1, 0, 1);
+  };
+  const MOSSY = new THREE.Color(0x56683a);
   // clareiras: áreas abertas intercaladas com floresta fechada (máscara de ruído de baixa frequência)
   const clearThr = 0.76 - 0.2 * st.clearing;
   const clearAt = (x: number, z: number) => smooth(clearThr, clearThr + 0.07, 0.5 + 0.5 * noiseC.fbm(x * 0.0065 + 90, z * 0.0065 - 40, 3));
@@ -632,12 +742,17 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       if (sl > rule.slope) continue;
       if (rule.clump) { const n = 0.5 + 0.5 * noiseC.fbm(x * rule.clump[0] + rule.clump[2], z * rule.clump[0], 3); if (n < rule.clump[1]) continue; }
       if ((isTree || isShrub) && st.clearing > 0) { const c = clearAt(x, z); if (c > 0 && rnd() < c * (isTree ? (rule.mode === 'road' ? 0.8 : 0.95) : 0.45)) continue; }
-      if (rule.moist !== undefined) { const m = 0.5 + 0.5 * noiseC.fbm(x * 0.012 + 40, z * 0.012, 3); if (m < rule.moist) continue; }
+      if (rule.moist !== undefined && moistAt(x, z) < rule.moist) continue;
+      if (rule.dry !== undefined && moistAt(x, z) > rule.dry) continue;
+      if (isTree && rule.sp !== 'dead') { const dn = smooth(0.22, 0.66, densAt(x, z)); if (rnd() > 0.16 + 1.0 * dn) continue; }
       const s = lerp(rule.s[0], rule.s[1], Math.pow(rnd(), rule.sp2 ?? 1.5)), rad = rule.space * s;
       if (rule.space > 0) { if (!free(x, z, rad)) continue; claim(x, z, rad); }
       const slopeSink = isTree ? sl * 0.72 * s : isShrub ? sl * 0.25 * s : 0;
       const pl: Placement = { x, y: y - (rule.sink ?? 0) * s - slopeSink, z, s, ry: rnd() * 6.283, v: Math.floor(rnd() * sp.variants.length), tint: rule.tint ? rule.tint(rnd) : lerpC(0xe6e6e6, 0xffffff)(rnd) };
       if (rule.tilt) { pl.tiltX = (rnd() - 0.5) * rule.tilt; pl.tiltZ = (rnd() - 0.5) * rule.tilt; }
+      else if (isTree && rule.sp !== 'palm') { const ln = rnd() < 0.1 ? 0.24 : 0.07; pl.tiltX = (rnd() - 0.5) * ln; pl.tiltZ = (rnd() - 0.5) * ln; }
+      if (rule.sp.startsWith('rock') || rule.sp === 'log' || rule.sp === 'stump' || rule.sp === 'branch') { const m = moistAt(x, z); if (m > 0.5 && bio !== 'desert' && bio !== 'snow') pl.tint = pl.tint.clone().lerp(MOSSY, Math.min(0.7, (m - 0.5) * 1.5)); }
+      if (rule.sp === 'branch' || rule.sp === 'moss') pl.ry = rnd() * 6.283;
       list.push(pl);
       if (rule.col && dist < 45) colliders.push({ x, z, r: rule.col * s * (sp.variants[pl.v].lods[0].r || 1) });
     }
@@ -749,6 +864,18 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     run(R({ sp: 'acacia', n: 120, mode: 'field', e0: 30, e1: 1e9, s: [0.8, 1.3], space: 3, slope: 0.5, clump: [0.008, 0.5, 9] }));
   }
   if (SP.dead) run(R({ sp: 'dead', n: bio === 'desert' ? 70 : 40, e0: 4, e1: 70, s: [0.8, 1.3], space: 2, col: 0.4, slope: 0.7, clump: [0.01, 0.35, 9] }));
+
+  // ── sub-bosque por umidade e abertura: baixadas úmidas (ferns, musgo, cogumelos), áreas abertas (flores, capim espaçado) ──
+  if (SP.fernL) {
+    const wet = bio === 'mudForest' || bio === 'jungle';
+    run(R({ sp: 'fernL', n: wet ? 4200 : 2400, e0: 0.9, e1: 34, s: [0.8, 1.45], space: 0, sp2: 1, moist: 0.42, clump: [0.05, 0.36, 3] }));
+    run(R({ sp: 'fernL', n: wet ? 1200 : 600, e0: 0.9, e1: 7, s: [0.7, 1.2], space: 0, sp2: 1, pw: 1.8 }));
+    run(R({ sp: 'moss', n: wet ? 1100 : 500, e0: 0.8, e1: 30, s: [0.8, 1.8], space: 0, moist: 0.5, clump: [0.06, 0.34, 8] }));
+    run(R({ sp: 'mush', n: wet ? 520 : 240, e0: 1.2, e1: 32, s: [0.8, 1.6], space: 0, moist: 0.52, clump: [0.07, 0.42, 4] }));
+    run(R({ sp: 'litter', n: bio === 'autumn' ? 1500 : 800, e0: 0.6, e1: 24, s: [0.8, 1.5], space: 0, sp2: 1 }));
+  }
+  if (SP.flower) run(R({ sp: 'flower', n: 900, e0: 0.7, e1: 22, s: [0.8, 1.4], space: 0, dry: 0.62, clump: [0.045, 0.5, 15], tint: lerpC(0xe8e8e8, 0xffffff) }));
+  if (SP.branch) run(R({ sp: 'branch', n: bio === 'urban' ? 0 : bio === 'desert' ? 90 : 320, e0: 1.2, e1: 46, s: [0.8, 1.4], space: 1.1, slope: 0.8, tint: lerpC(0xb4aa9c, 0xe8e0d4) }));
 
   // túneis de árvores: troncos inclinados sobre a pista
   if (SP.tree && S.some((p) => p.canopy)) {

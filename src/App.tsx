@@ -24,7 +24,7 @@ const VEG: Record<string, string> = {
   coast: 'Palmeiras ao vento, árvores tropicais, vegetação costeira, falésias e rochas de praia',
   urban: 'Ervas daninhas, árvores esparsas, galpões, fábricas, chaminés, tanques, contêineres e cercas',
 };
-type Quality = 'low' | 'med' | 'high';
+type Quality = 'low' | 'med' | 'high' | 'ultra';
 
 function Stars({ n }: { n: number }) {
   return <span className="tracking-widest text-amber-400">{'★'.repeat(n)}<span className="text-white/20">{'★'.repeat(5 - n)}</span></span>;
@@ -111,8 +111,8 @@ export default function App() {
               </div>
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 p-1.5 text-sm">
                 <span className="px-2 text-white/50">Qualidade</span>
-                {(['low', 'med', 'high'] as Quality[]).map((k) => (
-                  <button key={k} onClick={() => setQuality(k)} className={`rounded-lg px-3 py-1.5 font-semibold transition ${quality === k ? 'bg-red-600 text-white' : 'text-white/60 hover:bg-white/10'}`}>{{ low: 'Baixa', med: 'Média', high: 'Alta' }[k]}</button>
+                {(['low', 'med', 'high', 'ultra'] as Quality[]).map((k) => (
+                  <button key={k} onClick={() => setQuality(k)} className={`rounded-lg px-3 py-1.5 font-semibold transition ${quality === k ? 'bg-red-600 text-white' : 'text-white/60 hover:bg-white/10'}`}>{{ low: 'Baixa', med: 'Média', high: 'Alta', ultra: 'Ultra' }[k]}</button>
                 ))}
               </div>
             </header>
