@@ -19,7 +19,8 @@ vec3 sampleEquirect(vec3 d){
   vec3 rd=vec3(d.x*c-d.z*s, d.y, d.x*s+d.z*c);
   float u=atan(rd.z, rd.x)*0.15915494+0.5;
   float v=asin(clamp(rd.y,-0.9995,0.9995))*0.31830989+0.5;
-  return texture2D(uEnvHDR, vec2(u, v)).rgb*uEnvExp;
+  vec3 hdr = texture2D(uEnvHDR, vec2(u, v)).rgb*uEnvExp;
+  return min(hdr, vec3(4.5));
 }
 vec3 skyBase(vec3 d){
   float y=max(d.y,0.0); float sunD=max(dot(d,uSunDir),0.0);

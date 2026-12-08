@@ -165,7 +165,7 @@ export function installFog(hd: number, hf: number, base: number) {
  #else
   float fogF1 = smoothstep(fogNear,fogFar,vFogDepth);
  #endif
- float hfYc = min(cameraPosition.y - ${f(base)}, 60.0); float hfYp = min(vFogWY - ${f(base)}, 60.0); float hfDy = hfYp - hfYc;
+ float hfYc = clamp(cameraPosition.y - ${f(base)}, 0.0, 60.0); float hfYp = clamp(vFogWY - ${f(base)}, 0.0, 60.0); float hfDy = hfYp - hfYc;
  float hfEc = exp(-${f(hf)}*hfYc);
  float hfK = abs(hfDy*${f(hf)}) < 0.02 ? hfEc : (hfEc - exp(-${f(hf)}*hfYp))/(${f(hf)}*hfDy);
  float hfF2 = 1.0 - exp(-${f(hd)}*vFogDepth*max(hfK,0.0));
