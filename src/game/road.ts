@@ -231,7 +231,7 @@ export function buildRoad(def: TrackDef, reliefFn?: (x: number, z: number) => nu
 /** Fita de estrada com pesos de splat por vértice (Agente 01 + 02) */
 export function buildRoadGeometry(road: Road): THREE.BufferGeometry {
   const def = road.def, S = road.samples;
-  const NJ = 15;
+  const NJ = 25;
   const noise = new Noise(def.seed + 99);
   const st = STYLES[def.biome];
   const pos: number[] = [], nor: number[] = [], spl: number[] = [], rd: number[] = [], idx: number[] = [];

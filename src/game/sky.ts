@@ -1,16 +1,26 @@
 import * as THREE from 'three';
+import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 import { G, GLSL_COMMON } from './materials';
 import type { TrackDef } from './tracks';
 
 export const SKY_U = {
   uZenith: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunCol: { value: new THREE.Color() },
   uFogCol: { value: new THREE.Color() }, uCloudDark: { value: 0.4 }, uSunDisk: { value: 1 },
+  uEnvHDR: { value: null as THREE.Texture | null }, uHasEnv: { value: 0 }, uEnvRot: { value: 0 }, uEnvExp: { value: 1.0 },
 };
 
 /** Função de céu reutilizada pela água (reflexos) */
 export const SKY_GLSL = /* glsl */ `
 ${GLSL_COMMON}
 uniform vec3 uZenith, uHorizon, uSunCol, uFogCol; uniform float uCloudDark; uniform float uSunDisk;
+uniform sampler2D uEnvHDR; uniform float uHasEnv; uniform float uEnvRot; uniform float uEnvExp;
+vec3 sampleEquirect(vec3 d){
+  float c=cos(uEnvRot), s=sin(uEnvRot);
+  vec3 rd=vec3(d.x*c-d.z*s, d.y, d.x*s+d.z*c);
+  float u=atan(rd.z, rd.x)*0.15915494+0.5;
+  float v=asin(clamp(rd.y,-0.9995,0.9995))*0.31830989+0.5;
+  return texture2D(uEnvHDR, vec2(u, v)).rgb*uEnvExp;
+}
 vec3 skyBase(vec3 d){
   float y=max(d.y,0.0); float sunD=max(dot(d,uSunDir),0.0);
   vec3 col=mix(uHorizon,uZenith,pow(y,0.42));
@@ -20,6 +30,12 @@ vec3 skyBase(vec3 d){
   return col;
 }
 vec3 skyFull(vec3 d){
+  if(uHasEnv>0.5){
+    vec3 env=sampleEquirect(d);
+    float sunD=max(dot(d,uSunDir),0.0);
+    env+=uSunCol*smoothstep(0.9993,0.99985,sunD)*16.0*uSunDisk;
+    return mix(uFogCol, env, smoothstep(-0.04, 0.14, d.y));
+  }
   vec3 col=skyBase(d);
   if(d.y>0.015){
     float sunD=max(dot(d,uSunDir),0.0);
@@ -50,6 +66,8 @@ export class Sky {
   sun: THREE.DirectionalLight;
   hemi: THREE.HemisphereLight;
   sunDir = new THREE.Vector3();
+  hdrTex: THREE.Texture | null = null;
+  envRT: THREE.WebGLRenderTarget | null = null;
   constructor(public def: TrackDef) {
     const e = def.env;
     const az = (e.sunAz * Math.PI) / 180, el = (e.sunEl * Math.PI) / 180;
@@ -58,6 +76,9 @@ export class Sky {
     G.uWindK.value = e.wind;
     SKY_U.uZenith.value.set(e.zenith); SKY_U.uHorizon.value.set(e.horizon); SKY_U.uSunCol.value.set(e.sunColor); SKY_U.uFogCol.value.set(e.fog);
     SKY_U.uCloudDark.value = e.cloudDark;
+    SKY_U.uHasEnv.value = 0; SKY_U.uEnvHDR.value = null;
+    SKY_U.uEnvRot.value = az * 0.35;
+    SKY_U.uEnvExp.value = def.biome === 'snow' ? 1.55 : def.biome === 'autumn' || def.biome === 'desert' ? 1.15 : 1.0;
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
       uniforms: { uTime: G.uTime, uSunDir: G.uSunDir, uCover: G.uCover, uWindDir: G.uWindDir, ...SKY_U },
@@ -71,16 +92,44 @@ export class Sky {
     const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
     sc.left = -120; sc.right = 120; sc.top = 120; sc.bottom = -120; sc.near = 1; sc.far = 700;
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.5;
-    this.hemi = new THREE.HemisphereLight(e.zenith, e.fog, 0.35);
+    this.hemi = new THREE.HemisphereLight(e.zenith, e.fog, def.biome === 'snow' ? 0.55 : 0.38);
   }
-  /** gera o ambiente IBL a partir do próprio céu */
+  async loadHDRI(renderer: THREE.WebGLRenderer): Promise<THREE.Texture | null> {
+    try {
+      const tex = await new EXRLoader().loadAsync(`./hdri/${this.def.biome}.exr`);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      this.hdrTex = tex;
+      SKY_U.uEnvHDR.value = tex;
+      SKY_U.uHasEnv.value = 1;
+      const pm = new THREE.PMREMGenerator(renderer);
+      pm.compileEquirectangularShader();
+      this.envRT = pm.fromEquirectangular(tex);
+      pm.dispose();
+      return this.envRT.texture;
+    } catch {
+      SKY_U.uHasEnv.value = 0;
+      return null;
+    }
+  }
+  /** gera o ambiente IBL a partir do próprio céu (fallback) */
   environment(renderer: THREE.WebGLRenderer) {
+    if (this.envRT) return this.envRT.texture;
     SKY_U.uSunDisk.value = 0;
     const sc = new THREE.Scene(); const m = this.mesh.clone(); sc.add(m);
     const pm = new THREE.PMREMGenerator(renderer);
     const rt = pm.fromScene(sc, 0, 1, 9000);
     pm.dispose(); SKY_U.uSunDisk.value = 1;
+    this.envRT = rt;
     return rt.texture;
+  }
+  dispose() {
+    this.hdrTex?.dispose(); this.hdrTex = null;
+    this.envRT?.dispose(); this.envRT = null;
+    SKY_U.uEnvHDR.value = null; SKY_U.uHasEnv.value = 0;
   }
   update(cam: THREE.Camera, target: THREE.Vector3, shadowRes: number) {
     this.mesh.position.copy(cam.position);

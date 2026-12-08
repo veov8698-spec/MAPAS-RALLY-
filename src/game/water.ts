@@ -84,10 +84,10 @@ void main(){
 
 export function makeWaterMaterial(kind: string, hTex: THREE.Texture | null, level: number, o: { wave: number; depthScale: number; flow: THREE.Vector2; edge: number; alpha: number }) {
   const p = PALETTE[kind] ?? PALETTE.clear;
-  return new THREE.ShaderMaterial({
+  const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      uTime: G.uTime, uSunDir: G.uSunDir, uCover: G.uCover, uWindDir: G.uWindDir, ...SKY_U,
+      uTime: G.uTime, uSunDir: G.uSunDir, uCover: G.uCover, uWindDir: G.uWindDir,
       uHeightTex: { value: hTex }, uHasTex: { value: hTex ? 1 : 0 }, uLevel: { value: level },
       uDeep: { value: new THREE.Color(p.deep) }, uShallow: { value: new THREE.Color(p.shallow) }, uFoamCol: { value: new THREE.Color(p.foam) },
       uDepthScale: { value: o.depthScale }, uWave: { value: o.wave }, uFlow: { value: o.flow }, uEdge: { value: o.edge }, uAlphaBase: { value: o.alpha },
@@ -95,6 +95,8 @@ export function makeWaterMaterial(kind: string, hTex: THREE.Texture | null, leve
     }]),
     vertexShader: VERT, fragmentShader: FRAG,
   });
+  Object.assign(m.uniforms, SKY_U);
+  return m;
 }
 
 function oceanGeometry() {

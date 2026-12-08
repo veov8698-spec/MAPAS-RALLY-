@@ -18,7 +18,7 @@ export default defineConfig({
   },
   server: {
     watch: {
-      ignored: ["**/public/textures/**"],
+      ignored: ["**/public/textures/**", "**/public/hdri/**"],
     },
   },
 });

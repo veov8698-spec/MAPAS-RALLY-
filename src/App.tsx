@@ -162,7 +162,7 @@ export default function App() {
                 </div>
               ))}
             </section>
-            <p className="mt-4 text-[11px] text-white/35">Materiais PBR com mapas fotográficos reais (albedo, normal, rugosidade, AO e altura) carregados em tempo de execução para solos, cascas de árvores, madeiras, rochas, neve, areia e estruturas industriais, com fallback procedural.</p>
+            <p className="mt-4 text-[11px] text-white/35">Materiais PBR com mapas fotográficos reais (ambientCG + Poly Haven CC0), céus e iluminação IBL por HDRI (dia, manhã, entardecer e noite), vegetação 3D volumosa e solo moldado dinamicamente pelos pneus do carro.</p>
           </div>
         </div>
       )}

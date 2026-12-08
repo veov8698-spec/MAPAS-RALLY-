@@ -9,7 +9,126 @@ export const G = {
   uWindDir: { value: new THREE.Vector2(1, 0.35) },
   uWindK: { value: 1 },
   uCloudShadow: { value: 0.3 },
+  uDefTex: { value: null as THREE.Texture | null },
+  uDefCenter: { value: new THREE.Vector2() },
 };
+
+// ───────────── Deformação dinâmica do solo pelos pneus (janela toroidal 96m x 96m) ─────────────
+const DEF_RES = 512;
+const DEF_SPAN = 96;
+const DEF_CELL = DEF_SPAN / DEF_RES;
+
+export class GroundDeformer {
+  data = new Uint8Array(DEF_RES * DEF_RES * 4);
+  tex: THREE.DataTexture;
+  private lastIx = 0;
+  private lastIz = 0;
+  private init = false;
+
+  constructor() {
+    this.tex = new THREE.DataTexture(this.data, DEF_RES, DEF_RES, THREE.RGBAFormat);
+    this.tex.wrapS = this.tex.wrapT = THREE.RepeatWrapping;
+    this.tex.minFilter = THREE.LinearFilter;
+    this.tex.magFilter = THREE.LinearFilter;
+    this.tex.generateMipmaps = false;
+    this.tex.colorSpace = THREE.NoColorSpace;
+    this.tex.needsUpdate = true;
+    G.uDefTex.value = this.tex;
+  }
+
+  clear() {
+    this.data.fill(0);
+    this.init = false;
+    this.tex.needsUpdate = true;
+  }
+
+  private clearRow(iz: number) {
+    const row = ((iz % DEF_RES) + DEF_RES) % DEF_RES;
+    this.data.fill(0, row * DEF_RES * 4, (row + 1) * DEF_RES * 4);
+  }
+
+  private clearCol(ix: number) {
+    const col = ((ix % DEF_RES) + DEF_RES) % DEF_RES;
+    for (let z = 0; z < DEF_RES; z++) {
+      const o = (z * DEF_RES + col) * 4;
+      this.data[o] = this.data[o + 1] = this.data[o + 2] = this.data[o + 3] = 0;
+    }
+  }
+
+  updateCenter(cx: number, cz: number) {
+    G.uDefCenter.value.set(cx, cz);
+    const ix = Math.floor(cx / DEF_CELL);
+    const iz = Math.floor(cz / DEF_CELL);
+    if (!this.init) {
+      this.lastIx = ix;
+      this.lastIz = iz;
+      this.init = true;
+      return;
+    }
+    const dx = ix - this.lastIx;
+    const dz = iz - this.lastIz;
+    if (Math.abs(dx) >= DEF_RES || Math.abs(dz) >= DEF_RES) {
+      this.data.fill(0);
+      this.lastIx = ix;
+      this.lastIz = iz;
+      this.tex.needsUpdate = true;
+      return;
+    }
+    const half = DEF_RES >> 1;
+    if (dx !== 0) {
+      const s = Math.sign(dx);
+      for (let i = 0; i < Math.abs(dx); i++) {
+        this.clearCol(s > 0 ? this.lastIx + half + 1 + i : this.lastIx - half - i);
+      }
+      this.lastIx = ix;
+      this.tex.needsUpdate = true;
+    }
+    if (dz !== 0) {
+      const s = Math.sign(dz);
+      for (let i = 0; i < Math.abs(dz); i++) {
+        this.clearRow(s > 0 ? this.lastIz + half + 1 + i : this.lastIz - half - i);
+      }
+      this.lastIz = iz;
+      this.tex.needsUpdate = true;
+    }
+  }
+
+  stampWheel(wx: number, wz: number, depth: number, berm: number, wet: number) {
+    if (depth <= 0.01) return;
+    const cx = wx / DEF_CELL;
+    const cz = wz / DEF_CELL;
+    const rad = 4;
+    const ix0 = Math.floor(cx);
+    const iz0 = Math.floor(cz);
+    for (let dz = -rad; dz <= rad; dz++) {
+      const gz = (((iz0 + dz) % DEF_RES) + DEF_RES) % DEF_RES;
+      for (let dx = -rad; dx <= rad; dx++) {
+        const gx = (((ix0 + dx) % DEF_RES) + DEF_RES) % DEF_RES;
+        const distM = Math.hypot((ix0 + dx + 0.5 - cx) * DEF_CELL, (iz0 + dz + 0.5 - cz) * DEF_CELL);
+        if (distM > 0.72) continue;
+        // Sulco central sob o pneu (raio ~0.24 m) + borda de terra deslocada ao lado (pico em ~0.38 m)
+        const dVal = Math.exp(-(distM * distM) / 0.045) * depth;
+        const bDist = (distM - 0.38) / 0.14;
+        const bVal = Math.exp(-(bDist * bDist)) * berm * (1 - dVal * 0.5);
+        const wVal = Math.exp(-(distM * distM) / 0.07) * wet;
+        const o = (gz * DEF_RES + gx) * 4;
+        const nr = Math.min(255, Math.round(dVal * 255));
+        const ng = Math.min(255, Math.round(bVal * 255));
+        const nb = Math.min(255, Math.round(wVal * 255));
+        if (nr > this.data[o]) this.data[o] = nr;
+        if (ng > this.data[o + 1]) this.data[o + 1] = ng;
+        if (nb > this.data[o + 2]) this.data[o + 2] = nb;
+        this.data[o + 3] = 255;
+      }
+    }
+    this.tex.needsUpdate = true;
+  }
+
+  dispose() {
+    this.tex.dispose();
+    if (G.uDefTex.value === this.tex) G.uDefTex.value = null;
+  }
+}
 
 export const GLSL_COMMON = /* glsl */ `
 uniform float uTime; uniform vec3 uSunDir; uniform float uCover; uniform vec2 uWindDir;
@@ -58,8 +177,8 @@ export function installFog(hd: number, hf: number, base: number) {
 // ───────────── Material de splat (terreno e estrada) ─────────────
 const SPLAT_FRAG_PARS = /* glsl */ `
 ${GLSL_COMMON}
-uniform sampler2D uA0,uA1,uA2,uA3,uN0,uN1,uN2,uN3;
-uniform vec3 uTint; uniform vec4 uTile; uniform vec3 uWetCol; uniform float uWet; uniform float uRut; uniform float uPuddle; uniform float uCloudShadow;
+uniform sampler2D uA0,uA1,uA2,uA3,uN0,uN1,uN2,uN3,uDefTex;
+uniform vec3 uTint; uniform vec4 uTile; uniform vec3 uWetCol; uniform float uWet; uniform float uRut; uniform float uPuddle; uniform float uCloudShadow; uniform vec2 uDefCenter;
 varying vec4 vSplat; varying vec2 vRoad; varying vec3 vWPos;
 vec3 gNTS; float gRough; float gH; float gPud;
 vec4 sA(sampler2D t, vec2 p, float s){ vec4 a=texture2D(t,p*s); vec4 b=texture2D(t,vec2(p.y,-p.x)*s*0.173+vec2(0.37,0.71)); return mix(a,b,0.34); }
@@ -93,11 +212,15 @@ alb*=mix(vec3(0.94,0.97,0.9),vec3(1.07,1.02,0.9),macro2);
 alb*=0.9+0.2*fbm3(wp*0.05+5.0);
 alb*=uTint;
 float rutH=0.0; float pud=0.0; float rutM=0.0;
+vec2 defD=abs(wp-uDefCenter);
+float defFade=1.0-smoothstep(38.0,46.0,max(defD.x,defD.y));
+vec4 defS=texture2D(uDefTex,wp/96.0)*defFade;
+float defDisp=-defS.r*0.16+defS.g*0.065;
 #ifdef ROAD
  float rs=vRoad.x, rt=vRoad.y;
  float brk=smoothstep(0.25,0.55,fbm3(vec2(rt*0.035,3.1)));
  float rd=abs(abs(rs)-0.98);
- rutM=exp(-rd*rd/0.11)*uRut*mix(0.5,1.0,brk)*(1.0-smoothstep(2.6,3.6,abs(rs)))*(1.0-vSplat.z);
+ rutM=exp(-rd*rd/0.11)*uRut*mix(0.5,1.0,brk)*(1.0-smoothstep(3.2,4.8,abs(rs)))*(1.0-vSplat.z);
  float berm=exp(-rs*rs/1.6)*uRut*0.45*(1.0-vSplat.z);
  rutH=-rutM*0.11+berm*0.05;
  pud=smoothstep(0.5,0.6,fbm3(vec2(rs*0.32,rt*0.1)+2.3))*uPuddle*(0.35+1.1*rutM)*(1.0-vSplat.z);
@@ -108,15 +231,17 @@ float rutH=0.0; float pud=0.0; float rutM=0.0;
  pud=smoothstep(0.62,0.7,fbm3(wp*0.04+9.0))*uPuddle*flatM;
  float tao=vRoad.x; alb*=mix(0.55,1.0,tao);
 #endif
-float wetM=clamp(uWet+(macro-0.5)*0.7+rutM*0.5,0.0,1.0);
-alb*=mix(1.0,0.58,wetM*wetM*0.9);
+float wetM=clamp(uWet+(macro-0.5)*0.7+rutM*0.5+defS.b*0.5,0.0,1.0);
+alb*=mix(1.0,0.56,wetM*wetM*0.9);
+alb=mix(alb,alb*0.52,defS.b*0.65);
 rgh=mix(rgh,rgh*0.45,wetM*0.9);
+rgh=mix(rgh,min(rgh,0.22),defS.b*(0.2+0.65*max(uWet,uPuddle)));
 alb=mix(alb,uWetCol,pud*0.85);
 rgh=mix(rgh,0.035,pud);
-gNTS=normalize(mix(gNTS,vec3(0.0,0.0,1.0),pud));
+gNTS=normalize(mix(gNTS,vec3(0.0,0.0,1.0),clamp(pud+defS.r*0.35,0.0,1.0)));
 gPud=pud;
 gRough=clamp(rgh,0.03,1.0);
-gH=gH*0.03+rutH-pud*0.02;
+gH=gH*0.03+rutH-pud*0.02+defDisp*0.6;
 vec3 cloudWP=vWPos+uSunDir*max(0.0,(1800.0-vWPos.y)/max(uSunDir.y,0.15));
 alb*=1.0-uCloudShadow*cloudDensity(cloudWP.xz);
 diffuseColor.rgb=alb;
@@ -134,10 +259,11 @@ export function makeSplatMaterial(layers: string[], o: SplatOpts) {
       uTile: { value: new THREE.Vector4(...o.tile.map((t) => 1 / t)) }, uTint: { value: new THREE.Color(o.tint ?? 0xffffff) },
       uWetCol: { value: new THREE.Color(o.wetColor ?? 0x2a1d12) }, uWet: { value: o.wet ?? 0 }, uRut: { value: o.rut ?? 0 }, uPuddle: { value: o.puddle ?? 0 },
       uTime: G.uTime, uSunDir: G.uSunDir, uCover: G.uCover, uWindDir: G.uWindDir, uCloudShadow: G.uCloudShadow,
+      uDefTex: G.uDefTex, uDefCenter: G.uDefCenter,
     });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aSplat; attribute vec2 aRoad; varying vec4 vSplat; varying vec2 vRoad; varying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat=aSplat; vRoad=aRoad; vWPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aSplat; attribute vec2 aRoad; varying vec4 vSplat; varying vec2 vRoad; varying vec3 vWPos;\nuniform sampler2D uDefTex; uniform vec2 uDefCenter;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat=aSplat; vRoad=aRoad; vWPos=(modelMatrix*vec4(transformed,1.0)).xyz;\n{ vec2 dd=abs(vWPos.xz-uDefCenter); float dm=1.0-smoothstep(38.0,46.0,max(dd.x,dd.y)); vec4 dv=texture2D(uDefTex,vWPos.xz/96.0)*dm; transformed.y+=(-dv.r*0.16+dv.g*0.065); vWPos.y+= (-dv.r*0.16+dv.g*0.065); }');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + (o.road ? '#define ROAD\n' : '') + SPLAT_FRAG_PARS)
       .replace('#include <map_fragment>', SPLAT_MAP)

@@ -9,7 +9,7 @@ import { makeRelief } from './relief';
 import { buildRoad, buildRoadGeometry } from './road';
 import type { Road } from './road';
 import { Terrain } from './terrain';
-import { G, installFog, makeSplatMaterial } from './materials';
+import { G, GroundDeformer, installFog, makeSplatMaterial } from './materials';
 import { Sky } from './sky';
 import { buildVegetation } from './vegetation';
 import { buildProps } from './props';
@@ -103,7 +103,7 @@ const DUST_COL: Record<string, [number, number, number]> = {
 export class Game {
   def: TrackDef; q: QualityCfg; renderer!: THREE.WebGLRenderer; composer!: EffectComposer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   road!: Road; terrain!: Terrain; sky!: Sky; car!: CarPhysics; model!: CarModel; fx!: FX; ambient!: Ambient; water!: WaterSystem; veg!: ReturnType<typeof buildVegetation>; props!: ReturnType<typeof buildProps>;
-  trails: Trails[] = []; audio = new AudioSys(); grade!: ShaderPass; bloom!: UnrealBloomPass;
+  trails: Trails[] = []; deformer!: GroundDeformer; audio = new AudioSys(); grade!: ShaderPass; bloom!: UnrealBloomPass;
   hud: Hud; keys: Record<string, boolean> = {}; raf = 0; last = 0; acc = 0; disposed = false; waterBases: THREE.Vector3[] = [];
   state: Hud['state'] = 'loading'; raceT = 0; cdT = 0; cpIdx = 0; splits: number[] = []; lastCpI = 12; progI = 0; mapPts: number[][] = []; mapMin = [0, 0]; mapScale = 1;
   cam = { t: 0, kick: 0, kickV: 0, roll: 0, lead: 0, pitch: 0, was: true }; camMode = 0; camPos = new THREE.Vector3(); camYaw = 0; camInit = false; shake = 0; paused = false; resetT = 0; offRoadT = 0; msgTimer = 0; fpsAcc = 0; fpsN = 0; dynT = 0; pr = 1;
@@ -175,12 +175,15 @@ export class Game {
     await this.yieldUI(39, 'Agente 02 · Aplicando materiais da estrada e superfícies');
     const rMat = makeSplatMaterial(def.road.layers, { road: true, tile: def.road.scale, rut: def.road.rut, wet: def.road.wet, puddle: def.road.wet, wetColor: wetCol, envI: e.envI, tint: sty.roadTint });
     rMat.polygonOffset = true; rMat.polygonOffsetFactor = -2; rMat.polygonOffsetUnits = -2;
-    await this.yieldUI(44, 'Agente 04 · Céu volumétrico, iluminação solar e atmosfera');
+    await this.yieldUI(44, 'Agente 04 · Céu HDRI (ambientCG), iluminação solar e atmosfera');
     this.sky = new Sky(def); this.scene.add(this.sky.mesh, this.sky.sun, this.sky.sun.target, this.sky.hemi);
     this.sky.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow);
+    await this.sky.loadHDRI(r);
+    if (this.disposed) return;
     this.scene.environment = this.sky.environment(r); this.scene.environmentIntensity = e.envI;
     this.scene.fog = new THREE.FogExp2(e.fog, e.fogD);
     G.uWindDir.value.set(Math.cos(0.4), Math.sin(0.4));
+    this.deformer = new GroundDeformer();
     const tg = this.terrain.buildMeshes(gMat); this.scene.add(tg);
     const rm = new THREE.Mesh(buildRoadGeometry(this.road), rMat); rm.receiveShadow = true; rm.renderOrder = 1; this.scene.add(rm);
     await this.yieldUI(54, 'Agente 03 · Vegetação procedural — árvores, galhos, raízes e rochas');
@@ -193,7 +196,8 @@ export class Game {
     if (wf) { const w = makeWaterfalls(this.terrain, wf, def.seed); this.scene.add(w.group); this.waterBases = w.bases; }
     await this.yieldUI(92, 'Agente 05 · Engenheiro de Qualidade — validando física, colisões e desempenho');
     this.model = buildCar(); this.scene.add(this.model.group);
-    this.model.headlight.intensity = def.biome === 'mudForest' ? 420 : def.biome === 'urban' ? 200 : 120;
+    this.model.headlight.intensity = def.biome === 'snow' ? 540 : def.biome === 'mudForest' ? 280 : def.biome === 'urban' ? 220 : 140;
+    this.model.headlight.distance = def.biome === 'snow' ? 145 : 100;
     this.car = new CarPhysics((x, z, o) => this.terrain.ground(x, z, o), this.veg.colliders);
     this.car.wet = def.road.wet; this.car.soft = def.biome === 'snow' ? 1.0 : 1;
     const light = new THREE.Color(e.sunColor).multiplyScalar(0.5).add(new THREE.Color(e.horizon).multiplyScalar(0.45));
@@ -221,6 +225,8 @@ export class Game {
     this.terrain.ground(p.x, p.z, this.tmp);
     this.car.place(p.x, this.tmp.y, p.z, Math.atan2(p.tx, p.tz)); this.progI = clamp(si, 0, S.length - 1);
     this.camInit = false; this.resetT = 0; this.offRoadT = 0; this.trails.forEach((t) => t.breakStrip());
+    if (toStart) this.deformer?.clear();
+    this.deformer?.updateCenter(p.x, p.z);
     if (!toStart) this.flash('Reposicionado no último checkpoint');
   }
   flash(msg: string) { this.hud.msg = msg; this.msgTimer = 3; }
@@ -309,12 +315,25 @@ export class Game {
   private effects(dt: number) {
     const car = this.car, def = this.def;
     this.updateCarVisual(dt);
+    this.deformer?.updateCenter(car.pos.x, car.pos.z);
     const bio = def.biome;
+    const SOFT_DEFORM: Record<number, number> = {
+      [SURF.MUD]: 1.0, [SURF.SNOW]: 0.96, [SURF.SAND]: 0.9, [SURF.DIRT]: 0.72, [SURF.GRASS]: 0.58, [SURF.GRAVEL]: 0.35,
+      [SURF.ASPHALT]: 0, [SURF.CONCRETE]: 0, [SURF.WOOD]: 0, [SURF.ROCK]: 0, [SURF.ICE]: 0.08,
+    };
     const colFor = (_kind: string, layerGuess: string): [number, number, number] => DUST_COL[layerGuess] ?? [0.6, 0.5, 0.4];
     car.wheels.forEach((w, i) => {
       const trail = this.trails[i]; const info = SURF_INFO[w.surf] ?? SURF_INFO[1];
       const rear = i >= 2; const slip = Math.abs(car.lSpeed) * (rear ? 0.9 : 0.5) + car.wheelSpin * (rear ? 9 : 2) * (car.speed < 20 ? 1 : 0.5) + (this.inp.brake > 0.5 && car.fSpeed > 8 ? 4 : 0);
       if (!w.grounded || this.state === 'countdown') { trail.breakStrip(); return; }
+      const softK = SOFT_DEFORM[w.surf] ?? 0.5;
+      if (softK > 0 && this.deformer) {
+        const slipBoost = Math.min(0.45, slip * 0.04 + car.wheelSpin * 0.25);
+        const depth = Math.min(1, softK * (0.58 + slipBoost + Math.min(0.25, w.compress * 0.2)));
+        const berm = Math.min(1, softK * (0.52 + slipBoost * 1.1));
+        const wet = Math.min(1, softK * (0.45 + 0.55 * Math.max(def.road.wet, def.ground.wet) + slipBoost));
+        this.deformer.stampWheel(w.pos.x, w.pos.z, depth, berm, wet);
+      }
       // marcas
       const kind = info.fx;
       let rgba: number[] | null = null, wd = 0.34;
@@ -454,6 +473,7 @@ export class Game {
     window.removeEventListener('keydown', this.keyDown); window.removeEventListener('keyup', this.keyUp); window.removeEventListener('resize', this.resize);
     this.audio.dispose();
     this.scene.traverse((o: any) => { if (o.geometry) o.geometry.dispose(); if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m: THREE.Material) => m.dispose()); } });
+    this.sky?.dispose(); this.deformer?.dispose();
     disposePBR(); this.composer?.dispose(); this.renderer?.dispose(); this.renderer?.forceContextLoss();
   }
 }

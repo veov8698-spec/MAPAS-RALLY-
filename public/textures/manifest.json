@@ -1,6 +1,6 @@
 ﻿{
     "barkOak":  {
-                    "source":  "Poly Haven CC0",
+                    "source":  "ambientCG (Bark012)",
                     "ao":  "ao.jpg",
                     "disp":  "disp.jpg",
                     "nor":  "nor.jpg",
@@ -32,7 +32,7 @@
                   "rough":  "rough.jpg"
               },
     "barkTrop":  {
-                     "source":  "Poly Haven CC0",
+                     "source":  "ambientCG (Bark006)",
                      "ao":  "ao.jpg",
                      "disp":  "disp.jpg",
                      "nor":  "nor.jpg",
@@ -40,7 +40,7 @@
                      "rough":  "rough.jpg"
                  },
     "rock":  {
-                 "source":  "Poly Haven CC0",
+                 "source":  "ambientCG (Rock051)",
                  "ao":  "ao.jpg",
                  "disp":  "disp.jpg",
                  "nor":  "nor.jpg",
@@ -64,7 +64,7 @@
                       "rough":  "rough.jpg"
                   },
     "wood":  {
-                 "source":  "Poly Haven CC0",
+                 "source":  "ambientCG (Wood094)",
                  "ao":  "ao.jpg",
                  "disp":  "disp.jpg",
                  "nor":  "nor.jpg",
@@ -80,7 +80,7 @@
                      "rough":  "rough.jpg"
                  },
     "leavesAutumn":  {
-                         "source":  "Poly Haven CC0",
+                         "source":  "ambientCG (ScatteredLeaves009)",
                          "ao":  "ao.jpg",
                          "disp":  "disp.jpg",
                          "nor":  "nor.jpg",
@@ -112,7 +112,7 @@
                     "rough":  "rough.jpg"
                 },
     "snowFluffy":  {
-                       "source":  "Poly Haven CC0",
+                       "source":  "ambientCG (Snow014)",
                        "ao":  "ao.jpg",
                        "disp":  "disp.jpg",
                        "nor":  "nor.jpg",
@@ -136,7 +136,7 @@
                        "rough":  "rough.jpg"
                    },
     "gravel":  {
-                   "source":  "Poly Haven CC0",
+                   "source":  "ambientCG (Gravel043)",
                    "ao":  "ao.jpg",
                    "disp":  "disp.jpg",
                    "nor":  "nor.jpg",
@@ -144,7 +144,7 @@
                    "rough":  "rough.jpg"
                },
     "dirt":  {
-                 "source":  "Poly Haven CC0",
+                 "source":  "ambientCG (Ground106)",
                  "ao":  "ao.jpg",
                  "disp":  "disp.jpg",
                  "nor":  "nor.jpg",
@@ -160,7 +160,7 @@
                        "rough":  "rough.jpg"
                    },
     "barkPine":  {
-                     "source":  "Poly Haven CC0",
+                     "source":  "ambientCG (Bark014)",
                      "ao":  "ao.jpg",
                      "disp":  "disp.jpg",
                      "nor":  "nor.jpg",
@@ -248,7 +248,7 @@
                        "rough":  "rough.jpg"
                    },
     "mud":  {
-                "source":  "Poly Haven CC0",
+                "source":  "ambientCG (Ground109)",
                 "ao":  "ao.jpg",
                 "disp":  "disp.jpg",
                 "nor":  "nor.jpg",
@@ -256,7 +256,7 @@
                 "rough":  "rough.jpg"
             },
     "asphalt":  {
-                    "source":  "Poly Haven CC0",
+                    "source":  "ambientCG (Asphalt033)",
                     "ao":  "ao.jpg",
                     "disp":  "disp.jpg",
                     "nor":  "nor.jpg",
