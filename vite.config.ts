@@ -18,7 +18,7 @@ export default defineConfig({
   },
   server: {
     watch: {
-      usePolling: true,
+      usePolling: process.env.VITE_POLLING === "1",
       interval: 300,
       ignored: ["**/public/textures/**", "**/public/hdri/**"],
     },
