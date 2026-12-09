@@ -74,10 +74,10 @@ export function buildProps(def: TrackDef, terrain: Terrain, road: Road, rnd: () 
     paint(new THREE.LatheGeometry([new THREE.Vector2(0.001, 0.7), new THREE.Vector2(0.05, 0.68), new THREE.Vector2(0.09, 0.45), new THREE.Vector2(0.14, 0.2), new THREE.Vector2(0.17, 0.04), new THREE.Vector2(0.001, 0.04)], 14), (_x, y) => (y > 0.27 && y < 0.38) || (y > 0.41 && y < 0.5) ? [0.95, 0.95, 0.95] : [1, 0.33, 0.04]),
     paint(boxGeo(0.4, 0.04, 0.4), () => [0.05, 0.05, 0.05]),
   ]);
-  const coneS = mk(coneG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, envMapIntensity: 1 }));
+  const coneS = mk(coneG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.56, envMapIntensity: 0.65 }));
   const barrShape = new THREE.Shape([new THREE.Vector2(-0.26, 0), new THREE.Vector2(0.26, 0), new THREE.Vector2(0.2, 0.28), new THREE.Vector2(0.13, 0.84), new THREE.Vector2(-0.13, 0.84), new THREE.Vector2(-0.2, 0.28)]);
   const barrG = (() => { const g = new THREE.ExtrudeGeometry(barrShape, { depth: 2, bevelEnabled: false }); g.translate(0, 0, -1); g.computeVertexNormals(); return paint(g, (_x, _y, z) => (Math.floor((z + 1) / 0.5) % 2 ? [0.9, 0.9, 0.88] : [0.8, 0.08, 0.06])); })();
-  const plastic = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, envMapIntensity: 1 });
+  const plastic = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, envMapIntensity: 0.75 });
   const barrS = mk(barrG, plastic);
   const jerseyS = mk(paint(((): THREE.BufferGeometry => { const g = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-0.3, 0), new THREE.Vector2(0.3, 0), new THREE.Vector2(0.24, 0.3), new THREE.Vector2(0.12, 0.8), new THREE.Vector2(-0.12, 0.8), new THREE.Vector2(-0.24, 0.3)]), { depth: 3, bevelEnabled: false }); g.translate(0, 0, -1.5); g.computeVertexNormals(); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 0.5, u.getY(i) * 0.5); return g; })(), () => [1, 1, 1]), makeStd('concrete', { vertexColors: true }));
   const wPts = [[0, 0.52], [0, 0.6], [0.03, 0.64], [0.03, 0.7], [0, 0.74], [0, 0.82], [0.014, 0.82], [0.014, 0.74], [0.044, 0.7], [0.044, 0.64], [0.014, 0.6], [0.014, 0.52]];
@@ -167,9 +167,9 @@ export function buildProps(def: TrackDef, terrain: Terrain, road: Road, rnd: () 
   // ───── cones ─────
   const cones: { x: number; y: number; z: number; ry: number; idx: number; vx: number; vz: number; vy: number; rx: number; rz: number; state: number; wx: number; wz: number; col: THREE.Color }[] = [];
   const addCone = (x: number, z: number) => { const y = terrain.hAt(x, z); cones.push({ x, y, z, ry: rnd() * 6, idx: cones.length, vx: 0, vz: 0, vy: 0, rx: 0, rz: 0, state: 0, wx: 0, wz: 0, col: dirt() }); };
-  corners.forEach((c) => { for (let i = c.i0; i < c.i1; i += c.sev <= 2 ? 3 : 5) { const p = S[i]; if (p.bridge) continue; const lat = c.dir * (p.w / 2 - 0.4); addCone(p.x + p.rx * lat, p.z + p.rz * lat); } });
-  for (let i = 8; i < N - 8; i++) if (S[i].jump && i % 2 === 0) for (const sd of [-1, 1]) { const p = S[i], lat = sd * (p.w / 2 + 0.3); addCone(p.x + p.rx * lat, p.z + p.rz * lat); }
-  for (let i = 0; i < N; i += 1) { const p = S[i]; if (!p.bridge || (S[i - 1] && S[i - 1].bridge)) continue; for (let k = 1; k <= 3; k++) for (const sd of [-1, 1]) { const pp = S[Math.max(0, i - k * 3)], lat = sd * (pp.w / 2 - 0.2); addCone(pp.x + pp.rx * lat, pp.z + pp.rz * lat); } }
+  corners.forEach((c) => { for (let i = c.i0; i < c.i1; i += c.sev <= 2 ? 3 : 5) { const p = S[i]; if (p.bridge) continue; const lat = c.dir * (p.w / 2 + 0.55); addCone(p.x + p.rx * lat, p.z + p.rz * lat); } });
+  for (let i = 8; i < N - 8; i++) if (S[i].jump && i % 2 === 0) for (const sd of [-1, 1]) { const p = S[i], lat = sd * (p.w / 2 + 0.75); addCone(p.x + p.rx * lat, p.z + p.rz * lat); }
+  for (let i = 0; i < N; i += 1) { const p = S[i]; if (!p.bridge || (S[i - 1] && S[i - 1].bridge)) continue; for (let k = 1; k <= 3; k++) for (const sd of [-1, 1]) { const pp = S[Math.max(0, i - k * 3)], lat = sd * (pp.w / 2 + 0.55); addCone(pp.x + pp.rx * lat, pp.z + pp.rz * lat); } }
   for (let i = 6; i < 40; i += 4) for (const sd of [-1, 1]) { const p = S[i], lat = sd * (p.w / 2 + 0.6); addCone(p.x + p.rx * lat, p.z + p.rz * lat); }
   const coneCap = Math.floor(420 * Math.max(q, 0.6)); cones.length = Math.min(cones.length, coneCap);
   const coneMesh = new THREE.InstancedMesh(coneG, coneS.mat, cones.length); coneMesh.castShadow = true; coneMesh.receiveShadow = true; coneMesh.frustumCulled = false;
@@ -183,14 +183,15 @@ export function buildProps(def: TrackDef, terrain: Terrain, road: Road, rnd: () 
     const i = Math.max(4, c.i0 - 40), p = S[i]; if (p.bridge) return;
     const lat = edgeLat(p, 1.6), x = p.x + p.rx * lat, z = p.z + p.rz * lat, y = terrain.hAt(x, z);
     const gr = new THREE.Group(); gr.position.set(x, y, z); gr.rotation.y = yawOf(-p.tx, -p.tz);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.04), [steelColumn, steelColumn, steelColumn, steelColumn, new THREE.MeshStandardMaterial({ map: signTex(c.dir, c.sev), roughness: 0.5 }), steelColumn]);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.95, 0.04), [steelColumn, steelColumn, steelColumn, steelColumn, new THREE.MeshStandardMaterial({ map: signTex(c.dir, c.sev), roughness: 0.68, metalness: 0.08, envMapIntensity: 0.55 }), steelColumn]);
     board.position.y = 2.15; board.castShadow = true; const pole = new THREE.Mesh(signPole, steelColumn); pole.castShadow = true; board.position.z = 0.0;
     gr.add(pole, board); root.add(gr); colliders.push({ x, z, r: 0.2 });
   });
 
   // ───── bandeiras ─────
+  const fabricNormal = getPBR('fabric').normal;
   const flagMats = [flagTex('#d41920', '#f2f2f2'), flagTex('#f2c200', '#111'), flagTex('#1b9a46', '#fff')].map((t) => {
-    const m = new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.85 });
+    const m = new THREE.MeshStandardMaterial({ map: t, normalMap: fabricNormal, normalScale: new THREE.Vector2(0.32, 0.32), side: THREE.DoubleSide, roughness: 0.85, envMapIntensity: 0.35 });
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = G.uTime; sh.uniforms.uWindK = G.uWindK;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWindK;').replace('#include <begin_vertex>', `vec3 transformed=vec3(position); float fw=max(position.x,0.0); float k=(0.35+uWindK*0.65);
@@ -203,7 +204,7 @@ transformed.z+=sin(uTime*(5.0+uWindK*3.0)-position.x*5.0)*0.12*fw*k; transformed
   const placeFlag = (x: number, z: number, i: number) => {
     const y = terrain.hAt(x, z), gr = new THREE.Group(); gr.position.set(x, y, z); gr.rotation.y = rnd() * 6;
     const pole = new THREE.Mesh(flagPole, steelColumn); pole.castShadow = true;
-    const fl = new THREE.Mesh(flagGeo, flagMats[i % 3]); fl.position.set(0.03, 3.0, 0); fl.castShadow = true;
+    const fl = new THREE.Mesh(flagGeo, flagMats[i % 3]); fl.position.set(0.03, 3.0, 0); fl.castShadow = true; fl.receiveShadow = true;
     gr.add(pole, fl); root.add(gr);
   };
   corners.forEach((c, ci) => { if (c.sev > 3) return; const m = Math.floor((c.i0 + c.i1) / 2), p = S[m], lat = -c.dir * edgeLat(p, 2.4); placeFlag(p.x + p.rx * lat, p.z + p.rz * lat, ci); });
@@ -263,7 +264,7 @@ transformed.z+=sin(uTime*(5.0+uWindK*3.0)-position.x*5.0)*0.12*fw*k; transformed
     const pan = new THREE.Mesh(new THREE.PlaneGeometry(hw * 2 - 0.6, 1.4), new THREE.MeshStandardMaterial({ map: cpTex(`CP ${n + 1}`, `${Math.round(f * road.length)} m`), roughness: 0.6 }));
     pan.position.set(0, 3.8, 0); gr.add(pan); const pan2 = pan.clone(); pan2.rotation.y = Math.PI; gr.add(pan2);
     root.add(gr); checkpoints.push({ i, x: p.x, y: p.y, z: p.z });
-    for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const pp = S[Math.max(0, i - 4 - k * 3)], lat = sd * (pp.w / 2 - 0.3); addCone(pp.x + pp.rx * lat, pp.z + pp.rz * lat); }
+    for (const sd of [-1, 1]) for (let k = 0; k < 3; k++) { const pp = S[Math.max(0, i - 4 - k * 3)], lat = sd * (pp.w / 2 + 0.55); addCone(pp.x + pp.rx * lat, pp.z + pp.rz * lat); }
   });
 
   // ───── pontes ─────
