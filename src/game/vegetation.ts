@@ -148,7 +148,8 @@ function broadTree(rnd: () => number, o: { H: number; R: number; crown: number; 
     const baseY = -1.1 + t * (trunkH + 1.1);
     path.push(V(Math.sin(t * 2.2 + ph) * sway * Math.max(0, t - 0.1), baseY, Math.cos(t * 1.7 + ph) * sway * Math.max(0, t - 0.1)));
     const flare = (l0 ? 1.25 : 0.8) * Math.exp(-Math.max(0, t - 0.04) * (trunkH > 20 ? 13 : 9));
-    radii.push(o.R * (1 - 0.42 * t) * (1 + flare));
+    const ring = 1 + 0.045 * Math.sin(t * 17.3 + ph) + 0.025 * Math.sin(t * 31.7 - ph * 0.6);
+    radii.push(o.R * (1 - 0.42 * t) * (1 + flare) * ring);
   }
   bark.tube(path, radii, sides, Math.max(3, Math.round(o.R * 11)), 1.45, (t) => (0.48 + 0.46 * Math.min(1, t * 4.0)) * (1.0 - (o.dead ? 0.1 : 0.62) * smooth(0.4, 0.96, t)), false, [1, 1, 1], l0 ? 0.065 : 0);
   // base do tronco com transição natural e discreta no solo (sem raízes exageradas salientes)
@@ -224,7 +225,8 @@ function pineTree(rnd: () => number, o: { H: number; R: number; lod: number; sli
   for (let i = 0; i <= seg; i++) {
     const t = i / seg;
     path.push(V(Math.sin(t * 3 + ph) * lean * Math.max(0, t - 0.1), -1.1 + t * (o.H + 1.1), Math.cos(t * 2.4 + ph) * lean * Math.max(0, t - 0.1)));
-    radii.push(Math.max(0.035, o.R * Math.pow(1 - t * 0.92, 0.78) * (1 + 1.05 * Math.exp(-Math.max(0, t - 0.05) * 12))));
+    const ring = 1 + 0.04 * Math.sin(t * 19.1 + ph) + 0.02 * Math.cos(t * 33.7 - ph);
+    radii.push(Math.max(0.035, o.R * Math.pow(1 - t * 0.92, 0.78) * (1 + 1.05 * Math.exp(-Math.max(0, t - 0.05) * 12)) * ring));
   }
   bark.tube(path, radii, sides, Math.max(3, Math.round(o.R * 11)), 1.5, (t) => (0.48 + 0.46 * Math.min(1, t * 3.5)) * (1.0 - 0.56 * smooth(0.3, 0.9, t)), false, [1, 1, 1], l0 ? 0.055 : 0);
   const trunkAt = (y: number) => { const t = clamp((y + 1.1) / (o.H + 1.1)); const f = t * seg, i = Math.min(seg - 1, Math.floor(f)); return V().lerpVectors(path[i], path[i + 1], f - i); };
@@ -442,7 +444,7 @@ function rockGeo(seed: number, detail: number): THREE.BufferGeometry {
 // ═════════════ Espécies, materiais e instanciamento ═════════════
 interface Variant { lods: Built[] }
 interface Species { tintBark?: boolean; key: string; variants: Variant[]; bark?: THREE.Material; leaf?: THREE.Material; lod0: number; far: number; shadow: number; top?: number }
-export interface Placement { x: number; y: number; z: number; s: number; ry: number; v: number; tint: THREE.Color; lean?: V3; leanA?: number; tiltX?: number; tiltZ?: number }
+export interface Placement { x: number; y: number; z: number; s: number; ry: number; v: number; tint: THREE.Color; barkTint?: THREE.Color; lean?: V3; leanA?: number; tiltX?: number; tiltZ?: number }
 export interface Collider { x: number; z: number; r: number; soft?: boolean }
 
 function translucent(m: THREE.Material) {
@@ -486,7 +488,7 @@ class Foliage {
               else if (p.tiltX || p.tiltZ) { q2.setFromEuler(new THREE.Euler(p.tiltX ?? 0, 0, p.tiltZ ?? 0)); q.premultiply(q2); }
               d.position.set(p.x, p.y, p.z); d.quaternion.copy(q); d.scale.set(p.s, p.s * (0.96 + 0.08 * ((i * 7) % 5) / 5), p.s); d.updateMatrix();
               im.setMatrixAt(i, d.matrix);
-              if (kind === 'leaf' || sp.tintBark) { col.copy(p.tint); im.setColorAt(i, col); }
+              if (kind === 'leaf' || sp.tintBark) { col.copy(kind === 'bark' ? (p.barkTint ?? p.tint) : p.tint); im.setColorAt(i, col); }
             });
             im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
             im.computeBoundingSphere(); im.castShadow = false; im.receiveShadow = true; (li === 0 ? g0 : g1).add(im);
@@ -566,7 +568,22 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
     const prev = m.onBeforeCompile;
     m.onBeforeCompile = (sh, r) => {
       prev?.(sh, r);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMossP;').replace('#include <project_vertex>', '#include <project_vertex>\nvMossP = position;');
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vMossP;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+        #ifdef USE_INSTANCING
+          // Reamostragem estável por exemplar: casca sem o mesmo alinhamento de textura em toda a floresta.
+          float barkSeed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898,78.233))) * 43758.5453);
+          vec2 barkScale = vec2(0.90 + 0.20 * barkSeed, 0.92 + 0.16 * fract(barkSeed * 7.13));
+          vec2 barkOffset = vec2(fract(barkSeed * 13.17), fract(barkSeed * 29.31));
+          #ifdef USE_MAP
+            vMapUv = vMapUv * barkScale + barkOffset;
+          #endif
+          #ifdef USE_NORMALMAP
+            vNormalMapUv = vNormalMapUv * barkScale + barkOffset;
+          #endif
+        #endif`)
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvMossP = position;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMossP;')
         .replace('#include <color_fragment>', `#include <color_fragment>
         { float mn = sin(vMossP.x*7.0+vMossP.z*5.0+vMossP.y*1.3)*0.5+sin(vMossP.z*13.0-vMossP.x*9.0+vMossP.y*2.1)*0.3;
@@ -582,7 +599,7 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       // variantes extras reutilizam o "molde" (i % nv) com outra semente: diversidade real sem repetir a mesma árvore
       const mult = q < 0.5 ? 1 : q < 0.8 ? 2 : 3, n = Math.min(nv * mult, q < 0.5 ? nv : q < 0.8 ? 4 : q < 0.95 ? 5 : 7); spN++;
       return Array.from({ length: n }, (_, i) => { curSeed = (def.seed * 977 + spN * 7919 + i * 104729) >>> 0; return { lods: [make(i % nv, 0), make(i % nv, 1)] }; });
-    })(), bark: mats.bark, leaf: mats.leaf, lod0, far, shadow,
+    })(), bark: mats.bark, leaf: mats.leaf, tintBark: true, lod0, far, shadow,
   });
   // altura máxima (para o teste de oclusão por relevo)
   const withTop = (sp: Species): Species => {
@@ -749,6 +766,11 @@ export function buildVegetation(def: TrackDef, terrain: Terrain, road: Road, rnd
       if (rule.space > 0) { if (!free(x, z, rad)) continue; claim(x, z, rad); }
       const slopeSink = isTree ? sl * 0.72 * s : isShrub ? sl * 0.25 * s : 0;
       const pl: Placement = { x, y: y - (rule.sink ?? 0) * s - slopeSink, z, s, ry: rnd() * 6.283, v: Math.floor(rnd() * sp.variants.length), tint: rule.tint ? rule.tint(rnd) : lerpC(0xe6e6e6, 0xffffff)(rnd) };
+      if (isTree) {
+        // Tonalidade de madeira coerente por vizinhança; não interfere na cor das copas nem consome mais sorteios.
+        const barkK = 0.5 + 0.5 * noiseC.n2(x * 0.19 + 17, z * 0.19 - 11);
+        pl.barkTint = new THREE.Color(0xe1d5c8).lerp(new THREE.Color(0xfff8ec), barkK);
+      }
       if (rule.tilt) { pl.tiltX = (rnd() - 0.5) * rule.tilt; pl.tiltZ = (rnd() - 0.5) * rule.tilt; }
       else if (isTree && rule.sp !== 'palm') { const ln = rnd() < 0.1 ? 0.24 : 0.07; pl.tiltX = (rnd() - 0.5) * ln; pl.tiltZ = (rnd() - 0.5) * ln; }
       if (rule.sp.startsWith('rock') || rule.sp === 'log' || rule.sp === 'stump' || rule.sp === 'branch') { const m = moistAt(x, z); if (m > 0.5 && bio !== 'desert' && bio !== 'snow') pl.tint = pl.tint.clone().lerp(MOSSY, Math.min(0.7, (m - 0.5) * 1.5)); }
