@@ -108,10 +108,23 @@ function hillsFn(N: Noise, A: number, f: number, ridge: number) {
 
 function defaultRim(N: Noise, rimAmp: number) {
   return (x: number, z: number) => {
+    // Preserva integralmente o relevo próximo à área jogável.
     const q = Math.max(Math.abs(x), Math.abs(z));
-    const u = Math.max(0, (q - 500) / 1200);
-    if (u <= 0) return 0;
-    const m = 0.5 + 0.9 * N.ridged(x * 0.0011 + 5, z * 0.0011 - 8, 5);
-    return rimAmp * Math.pow(u, 1.55) * m * smooth(0, 0.18, u);
+    const nearU = Math.max(0, (q - 500) / 1200);
+    const near = nearU <= 0 ? 0 : rimAmp * Math.pow(nearU, 1.55) * (0.5 + 0.9 * N.ridged(x * 0.0011 + 5, z * 0.0011 - 8, 5)) * smooth(0, 0.18, nearU);
+    const r = Math.hypot(x, z), blend = smooth(850, 1450, r);
+    if (blend <= 0) return near;
+
+    // Três escalas geológicas geram planos de fundo, picos médios e rupturas menores, sem um anel quadrado.
+    const wx = x + N.fbm(x * 0.00028 + 31, z * 0.00028 - 17, 3) * 260;
+    const wz = z + N.fbm(x * 0.00028 - 9, z * 0.00028 + 43, 3) * 260;
+    const farRidge = N.ridged(wx * 0.00062 + 5, wz * 0.00062 - 8, 5);
+    const midRidge = N.ridged(x * 0.00145 - 20, z * 0.00145 + 14, 4);
+    const fractures = N.fbm(x * 0.0048 + 7, z * 0.0048 - 3, 3);
+    const u = clamp((r - 850) / 4300);
+    const envelope = Math.pow(u, 1.28) * smooth(0, 0.12, u);
+    const silhouette = 0.42 + 1.05 * farRidge + 0.34 * midRidge + 0.08 * fractures;
+    const distant = rimAmp * (0.32 + 2.65 * envelope) * silhouette * (0.92 + 0.08 * fractures);
+    return near + (distant - near) * blend;
   };
 }
