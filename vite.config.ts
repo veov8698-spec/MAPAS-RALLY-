@@ -18,6 +18,8 @@ export default defineConfig({
   },
   server: {
     watch: {
+      usePolling: true,
+      interval: 300,
       ignored: ["**/public/textures/**", "**/public/hdri/**"],
     },
   },
